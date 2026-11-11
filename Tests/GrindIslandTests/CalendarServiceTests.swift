@@ -88,4 +88,40 @@ final class CalendarTitleTests: XCTestCase {
         XCTAssertFalse(CalendarService.occurs(on: d(11, 15), first: d(11, 2), rule: monWeeks, calendar: c))
         XCTAssertTrue(CalendarService.occurs(on: d(11, 12, 2027), first: d(11, 12), rule: R(unit: .year), calendar: c))
     }
+
+    func testRepeatingReminderSetPositionsAndCount() {
+        var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "Asia/Taipei")!; c.firstWeekday = 1
+        func d(_ m: Int, _ day: Int, _ y: Int = 2026) -> Date { c.date(from: DateComponents(year: y, month: m, day: day))! }
+        typealias R = CalendarService.Repeat
+        func on(_ day: Date, _ first: Date, _ r: R) -> Bool { CalendarService.occurs(on: day, first: first, rule: r, calendar: c) }
+        // 2nd Tuesday of each month (Dec 8 2026, Jan 12 2027).
+        let secondTue = R(unit: .month, nthWeekdays: [.init(weekday: 3, n: 2)])
+        XCTAssertTrue(on(d(12, 8), d(11, 10), secondTue))
+        XCTAssertFalse(on(d(12, 1), d(11, 10), secondTue), "1st Tuesday")
+        XCTAssertFalse(on(d(12, 15), d(11, 10), secondTue), "3rd Tuesday")
+        XCTAssertTrue(on(d(1, 12, 2027), d(11, 10), secondTue))
+        // Last Friday (Dec 25 2026), written either way EventKit stores it.
+        XCTAssertTrue(on(d(12, 25), d(11, 27), R(unit: .month, nthWeekdays: [.init(weekday: 6, n: -1)])))
+        XCTAssertFalse(on(d(12, 18), d(11, 27), R(unit: .month, nthWeekdays: [.init(weekday: 6, n: -1)])))
+        XCTAssertTrue(on(d(12, 25), d(11, 27), R(unit: .month, weekdays: [6], setPositions: [-1])))
+        // Last weekday of the month: the set is Mon–Fri, position -1 (Jan 29 2027 is a Friday, Jan 31 a Sunday).
+        let lastWorkday = R(unit: .month, weekdays: [2, 3, 4, 5, 6], setPositions: [-1])
+        XCTAssertTrue(on(d(1, 29, 2027), d(11, 30), lastWorkday))
+        XCTAssertFalse(on(d(1, 28, 2027), d(11, 30), lastWorkday))
+        XCTAssertTrue(on(d(12, 31), d(11, 30), lastWorkday), "Thu Dec 31")
+        // Every month on every Monday (no position): all Mondays.
+        XCTAssertTrue(on(d(12, 14), d(11, 2), R(unit: .month, weekdays: [2])))
+        // Yearly: 4th Thursday of November.
+        let thanksgiving = R(unit: .year, nthWeekdays: [.init(weekday: 5, n: 4)], months: [11])
+        XCTAssertTrue(on(d(11, 25, 2027), d(11, 26), thanksgiving))
+        XCTAssertFalse(on(d(11, 26, 2027), d(11, 26), thanksgiving))
+        // Ends after 3 times: the first due day is #1, so daily from 11/10 shows 11/11 and 11/12 only.
+        let thrice = R(unit: .day, count: 3)
+        XCTAssertTrue(on(d(11, 12), d(11, 10), thrice))
+        XCTAssertFalse(on(d(11, 13), d(11, 10), thrice))
+        // Weekly Mon+Thu, 4 times from Mon 11/2: 11/2, 11/5, 11/9, 11/12.
+        let fourTimes = R(unit: .week, weekdays: [2, 5], count: 4)
+        XCTAssertTrue(on(d(11, 12), d(11, 2), fourTimes))
+        XCTAssertFalse(on(d(11, 16), d(11, 2), fourTimes))
+    }
 }

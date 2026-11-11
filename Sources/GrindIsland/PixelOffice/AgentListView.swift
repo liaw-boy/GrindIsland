@@ -4,7 +4,8 @@ public struct AgentListView: View {
     @ObservedObject private var monitor = AgentMonitor.shared
     @EnvironmentObject private var geom: NotchGeometry   // this display's island
     @ObservedObject private var settings = AppSettings.shared
-    @State private var showUsage = CommandLine.arguments.contains("--test-usage")   // switch for screenshots
+    @State private var showUsage = CommandLine.arguments.contains { $0.hasPrefix("--test-usage") }   // switch for screenshots
+    @State private var usagePage: Int = CommandLine.arguments.first { $0.hasPrefix("--test-usage=") }.flatMap { Int($0.dropFirst(13)) } ?? 0
 
     private let columns = [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)]
 
@@ -18,7 +19,9 @@ public struct AgentListView: View {
     public var body: some View {
         VStack(spacing: 4) {
             if showUsage && settings.usageStats {
-                UsageView().padding(.horizontal, geom.contentEdge)
+                UsageView(page: $usagePage).padding(.horizontal, geom.contentEdge)
+                    // Same height as the cards so the bar below stays put when switching.
+                    .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
             } else if monitor.sessions.isEmpty {
                 emptyState
             } else {
@@ -36,9 +39,13 @@ public struct AgentListView: View {
             }
 
             HStack {
-                Text("共 \(monitor.sessions.count) 個本機 Agent")
-                    .font(.system(size: 9.5))
-                    .foregroundColor(.white.opacity(0.45))
+                if showUsage && settings.usageStats {
+                    usageDots
+                } else {
+                    Text("共 \(monitor.sessions.count) 個本機 Agent")
+                        .font(.system(size: 9.5))
+                        .foregroundColor(.white.opacity(0.45))
+                }
                 Spacer()
                 if settings.usageStats {
                     // Cards | today's token use (setting 功能 › AI 用量統計).
@@ -62,6 +69,19 @@ public struct AgentListView: View {
             .padding(.bottom, 10)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)   // never taller than the space below the top bar
+    }
+
+    /// The usage page's name and one dot per page (click to go there; swiping moves them too).
+    private var usageDots: some View {
+        HStack(spacing: 6) {
+            Text(UsageView.pages[min(max(usagePage, 0), UsageView.pages.count - 1)])
+                .font(.system(size: 9.5)).foregroundColor(.white.opacity(0.55))
+            ForEach(UsageView.pages.indices, id: \.self) { i in
+                Circle().fill(Color.white.opacity(i == usagePage ? 0.85 : 0.25)).frame(width: 5, height: 5)
+                    .padding(3).contentShape(Rectangle())
+                    .onTapGesture { withAnimation(.snappy) { usagePage = i } }
+            }
+        }
     }
 
     private var emptyState: some View {

@@ -381,17 +381,26 @@ public final class NotchPanel: NSPanel {
             DispatchQueue.main.async { self?.watchFileDrag(event) }
         }
 
-        // Two-finger horizontal swipe on the collapsed island skips tracks (trackpad gestures only, not wheel mice).
+        // Two-finger horizontal swipe (trackpad gestures only, not wheel mice): on the collapsed island it skips
+        // tracks; on the open island it is posted as `.islandSwipe` for paged views (the usage charts).
         scrollMonitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel]) { [weak self] event in
             guard let self = self else { return event }
             if event.phase == .began { self.swipe.begin() }   // reset even if this gesture is ignored, so no stale travel carries over
+            let expanded = self.geom.isExpanded
             guard event.window === self, event.hasPreciseScrollingDeltas,
-                  !self.geom.isExpanded, MusicTracker.shared.isPlaying else { return event }
+                  expanded || MusicTracker.shared.isPlaying else { return event }
             // Natural scrolling reports deltas in the fingers' direction; otherwise they are reversed.
             let sign: CGFloat = event.isDirectionInvertedFromDevice ? 1 : -1
             switch event.phase {
             case .changed: self.swipe.add(fingerDX: sign * event.scrollingDeltaX, fingerDY: sign * event.scrollingDeltaY)
             case .ended:
+                if expanded {
+                    if let a = self.swipe.end() {
+                        NotificationCenter.default.post(name: .islandSwipe, object: self.geom, userInfo: ["next": a == .next])
+                    }
+                    self.swipe.begin()
+                    return event
+                }
                 switch self.swipe.end() {
                 case .next?: MusicTracker.shared.nextTrack()
                 case .previous?: MusicTracker.shared.previousTrack()
@@ -412,6 +421,11 @@ public final class NotchPanel: NSPanel {
         if let l = localMouseMonitor { NSEvent.removeMonitor(l) }
         if let s = scrollMonitor { NSEvent.removeMonitor(s) }
     }
+}
+
+extension Notification.Name {
+    /// A two-finger swipe on an open island; `object` is that island's `NotchGeometry`, `userInfo["next"]` the direction.
+    static let islandSwipe = Notification.Name("GrindIslandSwipe")
 }
 
 enum CursorAccess {

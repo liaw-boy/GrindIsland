@@ -298,12 +298,12 @@ struct ShelfView: View {
 /// switched at the bottom.
 struct ShelfPage: View {
     @ObservedObject private var settings = AppSettings.shared
-    @State private var side = CommandLine.arguments.contains("--test-clipboard") ? 1 : CommandLine.arguments.contains("--test-shots") ? 2 : 0
+    @State private var side = CommandLine.arguments.contains("--test-clipboard") ? 1 : 2   // screenshots first when turned on
 
     var body: some View {
         let options: [(value: Int, label: String)] = [(0, "檔案")]
             + (settings.clipboardHistory ? [(1, "剪貼簿")] : []) + (settings.screenshotShelf ? [(2, "截圖")] : [])
-        let shown = options.contains { $0.value == side } ? side : 0
+        let shown = options.contains { $0.value == side } ? side : (settings.screenshotShelf ? 2 : 0)
         if options.count > 1 {
             VStack(spacing: 2) {
                 switch shown {

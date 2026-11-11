@@ -26,10 +26,26 @@ final class UsageStats: ObservableObject {
         var topProjects: [(name: String, tokens: Int)] = []      // last 7 days
         var topModels: [(name: String, tokens: Int)] = []        // last 7 days
         var streak = 0                       // days in a row with use, up to today
+        // Last 7 days:
+        var weekSplit = Split()
+        var weekReplies = 0
+        var weekHeat: [[Int]] = Array(repeating: Array(repeating: 0, count: 24), count: 7)  // replies [day][hour], today last
+
+        struct Split: Equatable {
+            var input = 0, output = 0, cacheWrite = 0, cacheRead = 0
+            var total: Int { input + output + cacheWrite + cacheRead }
+            /// Share of the prompt read from the cache (0…1).
+            var cacheHit: Double {
+                let prompt = input + cacheWrite + cacheRead
+                return prompt > 0 ? Double(cacheRead) / Double(prompt) : 0
+            }
+        }
 
         static func == (a: Summary, b: Summary) -> Bool {
             a.todayTokens == b.todayTokens && a.todayReplies == b.todayReplies && a.perDay == b.perDay
                 && a.hoursToday == b.hoursToday && a.streak == b.streak
+                && a.weekSplit == b.weekSplit && a.weekReplies == b.weekReplies && a.weekHeat == b.weekHeat
+                && a.topProjects.map(\.tokens) == b.topProjects.map(\.tokens)
                 && a.topProjects.map(\.name) == b.topProjects.map(\.name) && a.topModels.map(\.name) == b.topModels.map(\.name)
         }
     }
@@ -218,7 +234,6 @@ final class UsageStats: ObservableObject {
     static func summarize(_ records: [Record], now: Date, calendar cal: Calendar) -> Summary {
         var s = Summary()
         let today = cal.startOfDay(for: now)
-        let weekStart = cal.date(byAdding: .day, value: -6, to: today) ?? today
         var perDay = Array(repeating: 0, count: days)
         var projects: [String: Int] = [:], models: [String: Int] = [:]
         for r in records {
@@ -231,14 +246,18 @@ final class UsageStats: ObservableObject {
                 s.todayReplies += 1
                 s.hoursToday[cal.component(.hour, from: r.date)] += 1
             }
-            if d >= weekStart {
+            if (0..<7).contains(back) {   // a future date (clock skew) never indexes past the heat map
                 projects[r.project, default: 0] += r.total
                 models[r.model, default: 0] += r.total
+                s.weekSplit.input += r.input; s.weekSplit.output += r.output
+                s.weekSplit.cacheWrite += r.cacheWrite; s.weekSplit.cacheRead += r.cacheRead
+                s.weekReplies += 1
+                s.weekHeat[6 - back][cal.component(.hour, from: r.date)] += 1
             }
         }
         s.perDay = perDay
-        s.topProjects = projects.sorted { $0.value > $1.value }.prefix(3).map { ($0.key, $0.value) }
-        s.topModels = models.sorted { $0.value > $1.value }.prefix(3).map { ($0.key, $0.value) }
+        s.topProjects = projects.sorted { $0.value > $1.value }.prefix(5).map { ($0.key, $0.value) }
+        s.topModels = models.sorted { $0.value > $1.value }.prefix(4).map { ($0.key, $0.value) }
         s.streak = perDay.reversed().prefix { $0 > 0 }.count
         return s
     }

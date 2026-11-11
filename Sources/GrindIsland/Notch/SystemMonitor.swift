@@ -170,7 +170,80 @@ struct SystemPageView: View {
     private static let diskTint = Color(red: 1, green: 0.72, blue: 0.32)
     private static let netTint = Color(red: 0.42, green: 0.9, blue: 0.62)
 
+    @ObservedObject private var settings = AppSettings.shared
+    @State private var watching = false
+
+    /// Battery saver: on battery nothing is sampled and only the batteries are shown.
+    private var saving: Bool { settings.batterySaver && battery.reading.map { !$0.onAC } == true }
+
     var body: some View {
+        Group {
+            if saving { saverPage } else { monitorPage }
+        }
+        .padding(.horizontal, 18).padding(.top, 2).padding(.bottom, 10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onAppear { battery.refresh(); battery.refreshBuds(); syncWatch() }
+        .onDisappear { if watching { watching = false; mon.unwatch() } }
+        .onChange(of: saving) { _, _ in syncWatch() }
+    }
+
+    private func syncWatch() {
+        if saving, watching { watching = false; mon.unwatch() }
+        if !saving, !watching { watching = true; mon.watch() }
+    }
+
+    private var rings: [BatteryStatus.Ring] { BatteryStatus.rings(mac: battery.reading, buds: battery.buds) }
+
+    private var saverPage: some View {
+        HStack(spacing: 14) {
+            ringGrid(rings, size: 34)
+                .padding(10)
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white.opacity(0.055)))
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 5) {
+                    Image(systemName: "leaf.fill").font(.system(size: 11, weight: .semibold))
+                    Text("省電模式").font(.system(size: 13, weight: .semibold))
+                }
+                .foregroundColor(.green)
+                Text("使用電池中，暫停 CPU、記憶體與網路監控。接上電源後自動顯示。")
+                    .font(.system(size: 11)).foregroundColor(.white.opacity(0.55))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    /// Two by two like the iPhone widget; slots without a device stay as empty rings.
+    private func ringGrid(_ rings: [BatteryStatus.Ring], size: CGFloat) -> some View {
+        let slots: [BatteryStatus.Ring?] = rings.map { $0 } + Array(repeating: nil, count: max(0, 4 - rings.count))
+        return VStack(spacing: 4) {
+            ForEach(0..<2, id: \.self) { row in
+                HStack(spacing: 8) {
+                    ForEach(0..<2, id: \.self) { col in ringSlot(slots[row * 2 + col], size: size) }
+                }
+            }
+        }
+    }
+
+    private func ringSlot(_ r: BatteryStatus.Ring?, size: CGFloat) -> some View {
+        VStack(spacing: 1) {
+            if let r = r {
+                DeviceRing(icon: VolumeMonitor.symbol(r.icon, else: "battery.100percent"), level: r.level, size: size, line: size * 0.1)
+                    .overlay(alignment: .top) {
+                        if r.charging {
+                            Image(systemName: "bolt.fill").font(.system(size: size * 0.24, weight: .bold)).foregroundColor(.white)
+                                .offset(y: -size * 0.14)
+                        }
+                    }
+                Text("\(r.level)%").font(.system(size: 9, weight: .medium)).monospacedDigit().foregroundColor(.white.opacity(0.6))
+            } else {
+                Circle().stroke(Color.white.opacity(0.12), lineWidth: size * 0.1).frame(width: size, height: size)
+                Text(" ").font(.system(size: 9))
+            }
+        }
+    }
+
+    @ViewBuilder private var monitorPage: some View {
         let s = mon.snap
         let mem = SystemMonitor.split(s.memUsed), memTotal = SystemMonitor.split(s.memTotal)
         let free = SystemMonitor.split(s.diskFree)
@@ -203,18 +276,13 @@ struct SystemPageView: View {
                     Sparkline(values: mon.netOutHistory.map { $0 / top }).stroke(Color.white.opacity(0.45), lineWidth: 1)
                 }
             }
-            if let b = battery.reading {
-                let low = b.percent <= 20 && !b.onAC
-                card("電池", b.onAC ? "battery.100percent.bolt" : "battery.75percent", low ? .red : Self.netTint,
-                     value: "\(b.percent)", unit: "%", caption: b.onAC ? "接上電源" : "使用電池") {
-                    bar(Double(b.percent) / 100, tint: low ? .red : Self.netTint)
-                }
+            if !rings.isEmpty {
+                ringGrid(rings, size: 28)
+                    .padding(.horizontal, 8).padding(.vertical, 7)
+                    .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Color.white.opacity(0.055)))
+                    .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).stroke(Color.white.opacity(0.06), lineWidth: 0.5))
             }
         }
-        .padding(.horizontal, 18).padding(.top, 2).padding(.bottom, 10)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onAppear { mon.watch(); battery.refresh() }
-        .onDisappear { mon.unwatch() }
     }
 
     private func card<G: View>(_ title: String, _ icon: String, _ tint: Color, value: String, unit: String, caption: String,
@@ -285,9 +353,62 @@ struct Sparkline: Shape {
     }
 }
 
-/// The current battery reading for the 系統 page.
+/// Batteries for the 系統 page: this Mac's, and the connected earbuds' (read from the Bluetooth report on demand).
 final class BatteryStatus: ObservableObject {
     static let shared = BatteryStatus()
     @Published private(set) var reading: BatteryMonitor.Reading?
-    func refresh() { reading = BatteryMonitor.read() }
+    @Published private(set) var buds: VolumeMonitor.BudBattery?
+    private var budsRead: Date?
+
+    /// `--simulate-battery` pretends the charger is unplugged (screenshots of the saver page).
+    private static let simulateBattery = CommandLine.arguments.contains("--simulate-battery")
+
+    func refresh() {
+        reading = BatteryMonitor.read().map { Self.simulateBattery ? .init(percent: $0.percent, onAC: false) : $0 }
+    }
+
+    /// The earbuds' levels, at most every 20 s (the report takes about a second, off the main thread).
+    func refreshBuds() {
+        if let t = budsRead, Date().timeIntervalSince(t) < 20 { return }
+        budsRead = Date()
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let b = VolumeMonitor.bluetoothReport().flatMap { VolumeMonitor.budBattery(json: $0, name: "") }
+            DispatchQueue.main.async { self?.buds = b }
+        }
+    }
+
+    /// The output device changed (earbuds in or out): read again once the Bluetooth report has caught up
+    /// (a fresh connection reports its charge only after a second or so, hence the second read).
+    func outputChanged() {
+        for delay in [1.5, 5.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in self?.budsRead = nil; self?.refreshBuds() }
+        }
+    }
+
+    struct Ring: Equatable {
+        var icon: String
+        var level: Int
+        var charging = false
+    }
+
+    /// iPhone battery-widget rings: the Mac, then the earbuds (one ring while both sides are about level, else
+    /// each side), then their case. At most four.
+    static func rings(mac: BatteryMonitor.Reading?, buds: VolumeMonitor.BudBattery?) -> [Ring] {
+        var out: [Ring] = []
+        if let m = mac { out.append(Ring(icon: "laptopcomputer", level: m.percent, charging: m.charging)) }
+        if let b = buds {
+            let model = b.productID.flatMap { VolumeMonitor.model(productID: $0) }
+            let pair = model?.icon ?? "airpods"
+            if let l = b.left, let r = b.right, abs(l - r) <= 10 {
+                out.append(Ring(icon: pair, level: min(l, r)))
+            } else if b.left != nil || b.right != nil {
+                if let l = b.left { out.append(Ring(icon: VolumeMonitor.singleIcon(pair, side: "left"), level: l)) }
+                if let r = b.right { out.append(Ring(icon: VolumeMonitor.singleIcon(pair, side: "right"), level: r)) }
+            } else if let m = b.main {
+                out.append(Ring(icon: model?.icon ?? "headphones", level: m))
+            }
+            if let c = b.case_ { out.append(Ring(icon: model?.caseIcon ?? "airpods.chargingcase.fill", level: c)) }
+        }
+        return Array(out.prefix(4))
+    }
 }

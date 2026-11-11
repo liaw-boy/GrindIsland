@@ -28,6 +28,8 @@ struct NowPlayingView: View {
                 // Nothing to click here, and the rows above and below the window are only clipped from view, not from
                 // the pointer: they sat over the tab bar and swallowed clicks on the right-hand tabs.
                 .allowsHitTesting(false)
+                // Added after the hit-testing cut-off, so it stays clickable.
+                .overlay(alignment: .topTrailing) { translationButton }
                 .padding(.leading, 18)
         }
         .padding(.leading, geom.contentEdge)
@@ -63,6 +65,27 @@ struct NowPlayingView: View {
         .frame(width: artworkSize, height: artworkSize)
     }
 
+    /// Translation on/off, in the lyrics' top-right corner; an orange dot when this song's translation is macOS's own.
+    private var translationButton: some View {
+        Button(action: { settings.showTranslation.toggle() }) {
+            Text("譯")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundColor(settings.showTranslation ? Color(red: 0.35, green: 0.8, blue: 1.0) : Color.white.opacity(0.45))
+                .frame(width: 22, height: 18)
+                .background(settings.showTranslation ? Color.cyan.opacity(0.2) : Color.white.opacity(0.08))
+                .cornerRadius(4)
+                .overlay(alignment: .topTrailing) {
+                    if lyrics.translationIsMachine {
+                        Circle().fill(Color.orange).frame(width: 5, height: 5).offset(x: 2, y: -2)
+                    }
+                }
+                .frame(width: 22, height: 22)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(lyrics.translationIsMachine ? "翻譯（這首沒有現成翻譯，由 macOS 自動翻譯）" : "翻譯")
+    }
+
     // MARK: - Player
 
     private var playerColumn: some View {
@@ -79,24 +102,6 @@ struct NowPlayingView: View {
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)
-                // Translation on/off; an orange dot when this song's translation is macOS's own.
-                Button(action: { settings.showTranslation.toggle() }) {
-                    Text("譯")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundColor(settings.showTranslation ? Color(red: 0.35, green: 0.8, blue: 1.0) : Color.white.opacity(0.45))
-                        .frame(width: 22, height: 18)
-                        .background(settings.showTranslation ? Color.cyan.opacity(0.2) : Color.white.opacity(0.08))
-                        .cornerRadius(4)
-                        .overlay(alignment: .topTrailing) {
-                            if lyrics.translationIsMachine {
-                                Circle().fill(Color.orange).frame(width: 5, height: 5).offset(x: 2, y: -2)
-                            }
-                        }
-                        .frame(width: 22, height: 22)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help(lyrics.translationIsMachine ? "翻譯（這首沒有現成翻譯，由 macOS 自動翻譯）" : "翻譯")
                 Button(action: { music.toggleFavorite() }) {
                     Image(systemName: music.isFavorited ? "heart.fill" : "heart")
                         .font(.system(size: 14))

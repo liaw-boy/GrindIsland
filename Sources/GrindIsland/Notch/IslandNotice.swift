@@ -30,15 +30,16 @@ struct DeviceRing: View {
     let icon: String
     let level: Int?
     var size: CGFloat = 30
+    var line: CGFloat = 2.6
     @State private var shown: CGFloat = 0
 
     private var tint: Color { (level ?? 100) <= 20 ? .red : .green }
 
     var body: some View {
         ZStack {
-            Circle().stroke(Color.white.opacity(0.16), lineWidth: 2.6)
+            Circle().stroke(Color.white.opacity(0.16), lineWidth: line)
             Circle().trim(from: 0, to: shown)
-                .stroke(tint, style: StrokeStyle(lineWidth: 2.6, lineCap: .round))
+                .stroke(tint, style: StrokeStyle(lineWidth: line, lineCap: .round))
                 .rotationEffect(.degrees(-90))
             Image(systemName: icon).font(.system(size: size * 0.45, weight: .semibold)).foregroundColor(.white)
         }

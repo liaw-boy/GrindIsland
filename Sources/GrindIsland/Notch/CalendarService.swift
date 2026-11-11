@@ -38,11 +38,16 @@ final class CalendarService: ObservableObject {
     /// The parts of a repeat rule we project ourselves.
     struct Repeat: Equatable {
         enum Unit { case day, week, month, year }
+        struct Nth: Equatable { var weekday: Int; var n: Int }   // "2nd Tuesday" = (3, 2); n < 0 counts from the end
         var unit: Unit
         var interval = 1
         var weekdays: [Int] = []     // Calendar weekday numbers (1 = Sunday)
+        var nthWeekdays: [Nth] = []
         var monthDays: [Int] = []    // 1…31, -1 = last day
+        var setPositions: [Int] = [] // pick these from the month's matching days ("last weekday" = Mon–Fri, -1)
+        var months: [Int] = []       // yearly: which months (empty = the first due's month)
         var end: Date?
+        var count: Int?              // ends after this many times (the first due counts as one)
         var weekStart = 0             // the rule's own first weekday (0 = the user's)
     }
     @Published private(set) var dayTodos: [Todo] = []
@@ -120,18 +125,33 @@ final class CalendarService: ObservableObject {
         case .yearly: unit = .year
         @unknown default: return nil
         }
-        // shortcut: "repeat N times" ends are ignored (shown forever), and set positions ("2nd Tuesday") are not
-        // projected; upgrade if people use them.
+        // "2nd Tuesday" comes either as a week number on the day or as a set position over plain days.
+        let days = rule.daysOfTheWeek ?? []
+        let count = rule.recurrenceEnd.map(\.occurrenceCount).flatMap { $0 > 0 ? $0 : nil }
         return Repeat(unit: unit, interval: max(1, rule.interval),
-                      weekdays: (rule.daysOfTheWeek ?? []).map { $0.dayOfTheWeek.rawValue },
+                      weekdays: days.filter { $0.weekNumber == 0 }.map { $0.dayOfTheWeek.rawValue },
+                      nthWeekdays: days.filter { $0.weekNumber != 0 }.map { .init(weekday: $0.dayOfTheWeek.rawValue, n: $0.weekNumber) },
                       monthDays: (rule.daysOfTheMonth ?? []).map(\.intValue),
-                      end: rule.recurrenceEnd?.endDate, weekStart: rule.firstDayOfTheWeek)
+                      setPositions: (rule.setPositions ?? []).map(\.intValue),
+                      months: (rule.monthsOfTheYear ?? []).map(\.intValue),
+                      end: rule.recurrenceEnd?.endDate, count: count, weekStart: rule.firstDayOfTheWeek)
     }
 
     /// Whether a reminder first due on `first` and repeating by `rule` comes up again on `day` (after its first day).
     static func occurs(on day: Date, first: Date, rule: Repeat, calendar cal: Calendar) -> Bool {
         let d0 = cal.startOfDay(for: first), d = cal.startOfDay(for: day)
         guard d > d0, rule.end.map({ d <= $0 }) ?? true else { return false }
+        if let count = rule.count {
+            // Count the times from the first due (#1) up to this day; stop as soon as the limit is passed.
+            var once = rule; once.count = nil
+            guard occurs(on: d, first: d0, rule: once, calendar: cal) else { return false }
+            var n = 1, x = d0
+            while let next = cal.date(byAdding: .day, value: 1, to: x), next <= d {
+                x = next
+                if occurs(on: x, first: d0, rule: once, calendar: cal) { n += 1; if n > count { return false } }
+            }
+            return true
+        }
         func diff(_ c: Calendar.Component) -> Int { cal.dateComponents([c], from: d0, to: d).value(for: c) ?? 0 }
         let dom = cal.component(.day, from: d)
         let lastDom = cal.range(of: .day, in: .month, for: d)?.count ?? 31
@@ -148,13 +168,40 @@ final class CalendarService: ObservableObject {
             return weeks % rule.interval == 0 && days.contains(cal.component(.weekday, from: d))
         case .month:
             let months = (cal.component(.year, from: d) - cal.component(.year, from: d0)) * 12 + cal.component(.month, from: d) - cal.component(.month, from: d0)
-            let wanted = rule.monthDays.isEmpty ? [cal.component(.day, from: d0)] : rule.monthDays
-            // A day past the month's end (31st in a 30-day month) is skipped, like Reminders does.
-            return months % rule.interval == 0 && wanted.contains { $0 == dom || ($0 == -1 && dom == lastDom) }
+            return months % rule.interval == 0 && monthDayMatches(d, first: d0, rule: rule, calendar: cal)
         case .year:
             let years = cal.component(.year, from: d) - cal.component(.year, from: d0)
-            return years % rule.interval == 0 && cal.component(.month, from: d) == cal.component(.month, from: d0)
-                && dom == cal.component(.day, from: d0)
+            let months = rule.months.isEmpty ? [cal.component(.month, from: d0)] : rule.months
+            guard years % rule.interval == 0, months.contains(cal.component(.month, from: d)) else { return false }
+            let byWeekday = !rule.weekdays.isEmpty || !rule.nthWeekdays.isEmpty
+            return byWeekday || !rule.monthDays.isEmpty ? monthDayMatches(d, first: d0, rule: rule, calendar: cal)
+                : dom == cal.component(.day, from: d0)
+        }
+    }
+
+    /// Whether `d` is one of the rule's days within its month: by weekday ("2nd Tuesday", "every Monday") or by day
+    /// number, then narrowed by set positions ("the last of Mon–Fri").
+    private static func monthDayMatches(_ d: Date, first d0: Date, rule: Repeat, calendar cal: Calendar) -> Bool {
+        let dom = cal.component(.day, from: d)
+        let lastDom = cal.range(of: .day, in: .month, for: d)?.count ?? 31
+        let byWeekday = !rule.weekdays.isEmpty || !rule.nthWeekdays.isEmpty
+        let wanted = rule.monthDays.isEmpty ? [cal.component(.day, from: d0)] : rule.monthDays
+        let firstWeekday = cal.component(.weekday, from: d) - (dom - 1) % 7   // weekday of the 1st, maybe ≤ 0
+        func matches(_ day: Int) -> Bool {
+            if byWeekday {
+                let wd = ((firstWeekday - 1 + day - 1) % 7 + 7) % 7 + 1
+                return rule.weekdays.contains(wd) || rule.nthWeekdays.contains { nth in
+                    nth.weekday == wd && (nth.n > 0 ? (day - 1) / 7 + 1 == nth.n : (lastDom - day) / 7 + 1 == -nth.n)
+                }
+            }
+            // A day past the month's end (31st in a 30-day month) is skipped, like Reminders does.
+            return wanted.contains { $0 == day || ($0 == -1 && day == lastDom) }
+        }
+        guard !rule.setPositions.isEmpty else { return matches(dom) }
+        let days = (1...lastDom).filter(matches)
+        return rule.setPositions.contains { p in
+            let i = p > 0 ? p - 1 : days.count + p
+            return days.indices.contains(i) && days[i] == dom
         }
     }
 

@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Settings controls drawn in the island's own look (black, translucent white, springy), instead of AppKit's.
@@ -59,13 +60,21 @@ struct IslandSlider: View {
     @Binding var value: Double
     let range: ClosedRange<Double>
     var step: Double = 0
+    /// Values the thumb snaps to when dragged within `snap` (a share of the range) of them, marked on the track.
+    var detents: [Double] = []
+    var snap: Double = 0.03
 
     var body: some View {
         GeometryReader { g in
-            let w = g.size.width, f = CGFloat((value - range.lowerBound) / (range.upperBound - range.lowerBound))
+            let w = g.size.width, span = range.upperBound - range.lowerBound
+            let f = CGFloat((value - range.lowerBound) / span)
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.white.opacity(0.14)).frame(height: 4)
                 Capsule().fill(IslandStyleKit.accent).frame(width: max(4, w * f), height: 4)
+                ForEach(detents.filter { $0 > range.lowerBound && $0 < range.upperBound }, id: \.self) { d in
+                    let x = (w - 14) * CGFloat((d - range.lowerBound) / span) + 7
+                    Circle().fill(Color.white.opacity(d <= value ? 0.75 : 0.35)).frame(width: 3, height: 3).offset(x: x - 1.5)
+                }
                 Circle().fill(Color.white).frame(width: 14, height: 14).shadow(color: .black.opacity(0.35), radius: 2, y: 1)
                     .offset(x: (w - 14) * f)
             }
@@ -73,12 +82,24 @@ struct IslandSlider: View {
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0).onChanged { d in
                 let t = min(max(Double(d.location.x / max(w, 1)), 0), 1)
-                var v = range.lowerBound + t * (range.upperBound - range.lowerBound)
+                var v = range.lowerBound + t * span
                 if step > 0 { v = (v / step).rounded() * step }
-                value = min(max(v, range.lowerBound), range.upperBound)
+                // Holding ⌥ turns snapping off for fine values next to a detent.
+                let free = NSEvent.modifierFlags.contains(.option)
+                let snapped = free ? v : Self.snapped(v, to: detents, within: snap * span)
+                if snapped != v, snapped != value {
+                    NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+                }
+                value = min(max(snapped, range.lowerBound), range.upperBound)
             })
         }
         .frame(height: 18)
+    }
+
+    /// `v` moved to the nearest detent when it is within `within` of one.
+    static func snapped(_ v: Double, to detents: [Double], within: Double) -> Double {
+        guard let near = detents.min(by: { abs($0 - v) < abs($1 - v) }), abs(near - v) <= within else { return v }
+        return near
     }
 }
 

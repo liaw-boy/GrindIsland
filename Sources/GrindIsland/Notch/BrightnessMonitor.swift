@@ -33,7 +33,17 @@ final class BrightnessMonitor {
         }
         guard getDisplay != nil || kbClient != nil else { return }
         displayID = Self.builtInDisplay()
-        display = readDisplay()
+        apply()
+    }
+
+    /// Sample only while the notices are on (the keys handled by us read the level themselves).
+    func apply() {
+        guard getDisplay != nil || kbClient != nil else { return }
+        let on = AppSettings.shared.volumeNotices
+        guard on != (timer != nil) else { return }
+        timer?.invalidate(); timer = nil
+        guard on else { return }
+        display = readDisplay()   // a fresh baseline: changes made while off are not announced
         keyboard = readKeyboard()
         // shortcut: sampling 5×/s (two tiny reads); switch to a change callback if a public one ever appears.
         timer = Timer.commonModeTimer(interval: 0.2, repeats: true) { [weak self] _ in self?.sample() }
@@ -42,13 +52,13 @@ final class BrightnessMonitor {
     private func sample() {
         let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: Self.anyInput)
         if let now = readDisplay() {
-            if let old = display, Self.isUserChange(old: old, new: now, secondsSinceInput: idle), AppSettings.shared.volumeNotices {
+            if let old = display, Self.isUserChange(old: old, new: now, secondsSinceInput: idle) {
                 NoticeCenter.shared.post(Self.notice(level: now, keyboard: false), seconds: 1.6)
             }
             display = now
         }
         if let now = readKeyboard() {
-            if let old = keyboard, Self.isUserChange(old: old, new: now, secondsSinceInput: idle), AppSettings.shared.volumeNotices {
+            if let old = keyboard, Self.isUserChange(old: old, new: now, secondsSinceInput: idle) {
                 NoticeCenter.shared.post(Self.notice(level: now, keyboard: true), seconds: 1.6)
             }
             keyboard = now

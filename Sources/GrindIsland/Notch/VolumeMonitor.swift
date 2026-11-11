@@ -33,6 +33,7 @@ final class VolumeMonitor {
         deviceListeners = []
         device = id
         lastShown = read()
+        if announce { DispatchQueue.main.async { BatteryStatus.shared.outputChanged() } }
         // Built-in speakers have no main volume, only channels: listen on the main element, or on channel 1 without one.
         for sel in [kAudioDevicePropertyVolumeScalar, kAudioDevicePropertyMute] {
             var a = Self.address(sel, scope: kAudioDevicePropertyScopeOutput)

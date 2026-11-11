@@ -10,6 +10,7 @@ final class BatteryMonitor {
     struct Reading: Equatable {
         var percent: Int
         var onAC: Bool
+        var charging = false
     }
 
     static let lowLevels = [20, 10]
@@ -43,7 +44,8 @@ final class BatteryMonitor {
             guard let d = IOPSGetPowerSourceDescription(info, ps)?.takeUnretainedValue() as? [String: Any],
                   d[kIOPSTypeKey] as? String == kIOPSInternalBatteryType,
                   let cur = d[kIOPSCurrentCapacityKey] as? Int, let max = d[kIOPSMaxCapacityKey] as? Int, max > 0 else { continue }
-            return Reading(percent: cur * 100 / max, onAC: d[kIOPSPowerSourceStateKey] as? String == kIOPSACPowerValue)
+            return Reading(percent: cur * 100 / max, onAC: d[kIOPSPowerSourceStateKey] as? String == kIOPSACPowerValue,
+                           charging: d[kIOPSIsChargingKey] as? Bool ?? false)
         }
         return nil
     }

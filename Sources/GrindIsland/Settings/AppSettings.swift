@@ -44,7 +44,7 @@ final class AppSettings: ObservableObject {
     @Published var lyricLead: Double { didSet { defaults.set(lyricLead, forKey: "lyricLead") } }
     /// Island notices from the Mac itself.
     @Published var batteryNotices: Bool { didSet { defaults.set(batteryNotices, forKey: "batteryNotices") } }
-    @Published var volumeNotices: Bool { didSet { defaults.set(volumeNotices, forKey: "volumeNotices") } }
+    @Published var volumeNotices: Bool { didSet { defaults.set(volumeNotices, forKey: "volumeNotices"); BrightnessMonitor.shared.apply() } }
     @Published var meetingAlerts: Bool { didSet { defaults.set(meetingAlerts, forKey: "meetingAlerts") } }
     @Published var systemNotices: Bool { didSet { defaults.set(systemNotices, forKey: "systemNotices") } }
     @Published var inputSourceNotices: Bool { didSet { defaults.set(inputSourceNotices, forKey: "inputSourceNotices") } }
@@ -72,6 +72,10 @@ final class AppSettings: ObservableObject {
     }
     /// Start / stop screen recording from the island (暫存 page, status menu).
     @Published var screenRecording: Bool { didSet { defaults.set(screenRecording, forKey: "screenRecording") } }
+    /// On battery the 系統 page shows only batteries: no CPU / memory / network sampling.
+    @Published var batterySaver: Bool { didSet { defaults.set(batterySaver, forKey: "batterySaver") } }
+    /// The 控制 page's sliders snap to 0 / 25 / 50 / 75 / 100 when dragged close.
+    @Published var sliderDetents: Bool { didSet { defaults.set(sliderDetents, forKey: "sliderDetents") } }
     /// Hours an unpinned clipboard item is kept (1 / 24 / 168).
     @Published var clipboardKeepHours: Int { didSet { defaults.set(clipboardKeepHours, forKey: "clipboardKeepHours") } }
     /// Recent copied text on the 暫存 page (memory only).
@@ -113,6 +117,8 @@ final class AppSettings: ObservableObject {
             "edgeLight": true,
             "clipboardKeepHours": 24,
             "screenRecording": true,
+            "batterySaver": true,
+            "sliderDetents": true,
             "screenshotKeepDays": 1,
             "screenshotTrashDays": 0
         ])
@@ -138,6 +144,8 @@ final class AppSettings: ObservableObject {
         screenshotShelf = defaults.bool(forKey: "screenshotShelf")
         edgeLight = defaults.bool(forKey: "edgeLight")
         screenRecording = defaults.bool(forKey: "screenRecording")
+        batterySaver = defaults.bool(forKey: "batterySaver")
+        sliderDetents = defaults.bool(forKey: "sliderDetents")
         clipboardKeepHours = [1, 24, 168].contains(defaults.integer(forKey: "clipboardKeepHours")) ? defaults.integer(forKey: "clipboardKeepHours") : 24
         screenshotKeepDays = [1, 3, 7].contains(defaults.integer(forKey: "screenshotKeepDays")) ? defaults.integer(forKey: "screenshotKeepDays") : 1
         screenshotTrashDays = [0, 3, 7, 30].contains(defaults.integer(forKey: "screenshotTrashDays")) ? defaults.integer(forKey: "screenshotTrashDays") : 0

@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import ServiceManagement
 
 struct SettingsView: View {
     enum Page: String, CaseIterable, Identifiable {
@@ -42,6 +43,8 @@ struct SettingsView: View {
     @State private var modelsKnown = VolumeMonitor.knownModels.count
     @State private var confirmReset = false
     @State private var autoUpdate = Updater.shared.automaticChecks
+    // Read from the system each time the window opens, so a change made in System Settings shows here too.
+    @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @ObservedObject private var clip = ClipboardHistory.shared
     @Namespace private var sideNS
     private typealias K = IslandStyleKit
@@ -133,6 +136,16 @@ struct SettingsView: View {
         }
     }
 
+    private func setLaunchAtLogin(_ on: Bool) {
+        do {
+            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+        } catch {
+            // Not allowed (e.g. turned off in System Settings, or the bare executable): let the user decide there.
+            SMAppService.openSystemSettingsLoginItems()
+        }
+        launchAtLogin = SMAppService.mainApp.status == .enabled
+    }
+
     // MARK: Pages
 
     private var general: some View {
@@ -158,6 +171,11 @@ struct SettingsView: View {
             card("行為") {
                 Toggle("沒有播放時自動隱藏", isOn: $s.autoHideWhenIdle)
                 Toggle("滑鼠停靠時自動打開", isOn: $s.hoverToOpen)
+                HStack {
+                    Toggle("登入時開啟", isOn: Binding(get: { launchAtLogin }, set: setLaunchAtLogin))
+                    Spacer()
+                    Button("登入項目…") { SMAppService.openSystemSettingsLoginItems() }.buttonStyle(IslandButton())
+                }
             }
             hint("展開後的分頁：歌詞、Agents、計時、行事曆、暫存、系統。把檔案拖到瀏海會直接打開暫存。")
         }
@@ -220,6 +238,20 @@ struct SettingsView: View {
                     }
                     Text("超過時間的自動清掉，釘選的保留。")
                         .font(.system(size: 11)).foregroundColor(K.secondary)
+                }
+                Toggle(isOn: $s.sliderDetents) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("控制頁滑桿吸附檔位")
+                        Text("音量與亮度拖到 0、25、50、75、100 附近時自動對齊，軌道上的小點是檔位。要微調時按住 ⌥ 拖曳就不會吸附。")
+                            .font(.system(size: 11)).foregroundColor(K.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Toggle(isOn: $s.batterySaver) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("使用電池時省電")
+                        Text("沒接電源時，系統分頁只顯示 Mac 與耳機的電量，不監控 CPU、記憶體、網路；接上電源後自動恢復。")
+                            .font(.system(size: 11)).foregroundColor(K.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 Toggle(isOn: $s.usageStats) {
                     VStack(alignment: .leading, spacing: 2) {

@@ -45,6 +45,13 @@ final class UsageStatsTests: XCTestCase {
         XCTAssertEqual(s.streak, 2, "today and yesterday; the day before had none")
         XCTAssertEqual(s.topProjects.first?.name, "beta")
         XCTAssertFalse(s.topProjects.contains { $0.name == "old" }, "outside the last 7 days")
+        XCTAssertEqual(s.weekReplies, 4, "the 20-day-old one is outside the week")
+        XCTAssertEqual(s.weekSplit.output, 460)
+        XCTAssertEqual(s.weekHeat[6][9], 2, "today is the last row")
+        XCTAssertEqual(s.weekHeat[5][20], 1)
+        // A reply dated tomorrow (clock skew) is ignored, not indexed past the heat map.
+        let future = UsageStats.summarize([rec("f", daysAgo: -1, hour: 3, project: "alpha", out: 5)], now: now, calendar: c)
+        XCTAssertEqual(future.weekReplies, 0)
         XCTAssertEqual(UsageStats.short(1_234_567), "1.2M")
         XCTAssertEqual(UsageStats.short(34_000), "34K")
     }
