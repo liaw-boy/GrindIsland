@@ -17,6 +17,8 @@ TMP="$APP.tmp"
 rm -rf "$TMP"
 mkdir -p "$TMP/Contents/MacOS" "$TMP/Contents/Frameworks"
 cp "$BIN/GrindIsland" "$TMP/Contents/MacOS/"
+# Drop debug and local symbols: they carry the build machine's absolute source paths (user name, folders).
+strip -S -x "$TMP/Contents/MacOS/GrindIsland"
 cp Support/Info.plist "$TMP/Contents/"
 mkdir -p "$TMP/Contents/Resources"
 cp Support/AppIcon.icns "$TMP/Contents/Resources/"   # drawn by scripts/make-icon.swift
