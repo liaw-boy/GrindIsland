@@ -9,13 +9,13 @@ final class IslandPresence: ObservableObject {
     @Published private(set) var isActive = true
     private var cancellables = Set<AnyCancellable>()
 
-    /// The island exists when auto-hide is off, or music is playing, or an agent needs attention. The test
+    /// The island exists when auto-hide is off, or music is playing, or something needs attention (a notice, the timer, a meeting, a recording). The test
     /// switches (`forcedActive` wins over `forcedIdle`) override everything.
-    static func shouldBeActive(autoHideWhenIdle: Bool, playing: Bool, agentAttention: Bool,
+    static func shouldBeActive(autoHideWhenIdle: Bool, playing: Bool, attention: Bool,
                                forceExpanded: Bool, forcedIdle: Bool, forcedActive: Bool) -> Bool {
         if forcedActive { return true }
         if forcedIdle { return false }
-        return !autoHideWhenIdle || playing || agentAttention || forceExpanded
+        return !autoHideWhenIdle || playing || attention || forceExpanded
     }
 
     private init() {
@@ -30,14 +30,10 @@ final class IslandPresence: ObservableObject {
             }
             .switchToLatest()
             .prepend(false)
-        // Same rule as `AgentMonitor.noticeSession`: a "waiting" status you just answered from the island does not count,
-        // or the island would stay up (showing the music bar) until Claude Code rewrites the status file.
-        let monitor = AgentMonitor.shared
-        let agentAttention = Publishers.CombineLatest3(monitor.$priorityAlertSession, monitor.$doneNotice, monitor.$pendingApprovals)
-            .map { alert, done, pending in !pending.isEmpty || done != nil || alert.map { !monitor.recentlyAnswered($0) } == true }
-            .combineLatest(NoticeCenter.shared.$current, FocusTimer.shared.$clock.map(\.isActive).removeDuplicates(),
+        let attentionNow = NoticeCenter.shared.$current
+            .combineLatest(FocusTimer.shared.$clock.map(\.isActive).removeDuplicates(),
                            CalendarService.shared.$items.map { AppSettings.shared.meetingAlerts && CalendarService.upcoming(in: $0, now: Date()) != nil }.removeDuplicates())
-            .map { agents, notice, timer, meeting in agents || notice != nil || timer || meeting }
+            .map { notice, timer, meeting in notice != nil || timer || meeting }
             // A screen recording keeps the island up too: its stop button lives there.
             .combineLatest(ScreenRecorder.shared.$started.map { $0 != nil }.removeDuplicates())
             .map { attention, recording in attention || recording }
@@ -47,24 +43,24 @@ final class IslandPresence: ObservableObject {
         // `--test-idle-at=N` pretends that playback stopped N seconds after launch (so the "island goes idle"
         // animation can be recorded without touching the user's music).
         let forcedIdle = CurrentValueSubject<Bool, Never>(false)
-        if let arg = CommandLine.arguments.first(where: { $0.hasPrefix("--test-idle-at=") }),
+        if let arg = LaunchArgs.all.first(where: { $0.hasPrefix("--test-idle-at=") }),
            let seconds = Double(arg.dropFirst("--test-idle-at=".count)) {
             DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { forcedIdle.send(true) }
         }
 
         // `--test-active-at=N` pretends playback started again N seconds after launch (after `--test-idle-at`).
         let forcedActive = CurrentValueSubject<Bool, Never>(false)
-        if let arg = CommandLine.arguments.first(where: { $0.hasPrefix("--test-active-at=") }),
+        if let arg = LaunchArgs.all.first(where: { $0.hasPrefix("--test-active-at=") }),
            let seconds = Double(arg.dropFirst("--test-active-at=".count)) {
             DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { forcedActive.send(true) }
         }
 
-        Publishers.CombineLatest4(playing, agentAttention, settings, Publishers.CombineLatest(forcedIdle, forcedActive))
+        Publishers.CombineLatest4(playing, attentionNow, settings, Publishers.CombineLatest(forcedIdle, forcedActive))
             .receive(on: DispatchQueue.main)
-            .map { playing, agentAttention, _, forced in
+            .map { playing, attention, _, forced in
                 Self.shouldBeActive(autoHideWhenIdle: AppSettings.shared.autoHideWhenIdle,
-                                    playing: playing, agentAttention: agentAttention,
-                                    forceExpanded: CommandLine.arguments.contains("--expanded"),
+                                    playing: playing, attention: attention,
+                                    forceExpanded: LaunchArgs.all.contains("--expanded"),
                                     forcedIdle: forced.0, forcedActive: forced.1)
             }
             .removeDuplicates()

@@ -36,13 +36,13 @@ public final class NotchHostingView<Content: View>: NSHostingView<Content> {
         let idle = !IslandPresence.shared.isActive && !geom.isExpanded
         // A hidden island must not swallow clicks meant for the menu bar (unless its rim is showing).
         if idle && !geom.pointerNear { return nil }
-        // Hit area = exactly what is drawn (the swell only while it is swollen), so nothing around the island
-        // swallows clicks meant for what is underneath (e.g. a browser tab's close button).
+        // Hit area = the island without its hover swell: the swell is only a cue, and grows over what is just below
+        // (e.g. a browser tab's close button), so clicks there must still reach it.
         let compactW = geom.wideBar ? max(340, geom.compactWidth) : geom.compactWidth
         let currentW = geom.isExpanded ? geom.expandedWidth
-            : (idle ? geom.idleWidth + NotchGeometry.idleRimWidth : compactW + (geom.pointerNear ? geom.swellSize.width : 0))
+            : (idle ? geom.idleWidth + NotchGeometry.idleRimWidth : compactW)
         let currentH = geom.isExpanded ? geom.expandedHeight
-            : (idle ? geom.idleHeight + NotchGeometry.idleRimHeight : geom.compactHeight + (geom.pointerNear ? geom.swellSize.height : 0))
+            : (idle ? geom.idleHeight + NotchGeometry.idleRimHeight : geom.compactHeight)
 
         let activeX = (bounds.width - currentW) / 2
         let activeY = bounds.height - currentH - geom.insetTop(idle: idle) // AppKit coordinates: bottom is 0, top is bounds.height
@@ -147,13 +147,12 @@ public final class NotchPanel: NSPanel {
 
     private func watchPointer(whileExpanded expanded: Bool) {
         DispatchQueue.main.async { HotKeys.shared.updateOpenKeys() }   // after the new value is set (this runs on willSet)
-        if expanded { AgentMonitor.shared.scan() }   // fresh token counts / titles, skipped while collapsed
         collapseTimer?.invalidate()
         collapseTimer = nil
         outsideSince = nil
         pointerEntered = false
         // `--expanded` (used for screenshots) keeps the island open.
-        guard expanded, !CommandLine.arguments.contains("--expanded") else { return }
+        guard expanded, !LaunchArgs.all.contains("--expanded") else { return }
         collapseTimer = Timer.commonModeTimer(interval: 0.1, repeats: true) { [weak self] _ in
             self?.checkAutoCollapse()
         }
@@ -243,8 +242,10 @@ public final class NotchPanel: NSPanel {
         let compactW = geom.wideBar ? max(340, geom.compactWidth) : geom.compactWidth
         let w = geom.isExpanded ? geom.expandedWidth : compactW
         let h = geom.isExpanded ? geom.expandedHeight : geom.compactHeight
-        let rect = CGRect(x: screen.frame.midX - w / 2 - m, y: screen.frame.maxY - geom.topInset - h - m,
-                          width: w + 2 * m, height: h + geom.topInset + m + 4)   // extends above the screen edge too
+        // Collapsed: no margin below the island, so reaching for a browser tab just under it does not swell it.
+        let below = geom.isExpanded ? m : 0
+        let rect = CGRect(x: screen.frame.midX - w / 2 - m, y: screen.frame.maxY - geom.topInset - h - below,
+                          width: w + 2 * m, height: h + geom.topInset + below + 4)   // extends above the screen edge too
         let near = rect.contains(NSEvent.mouseLocation)
         if near != geom.pointerNear { geom.pointerNear = near }
     }
@@ -316,6 +317,7 @@ public final class NotchPanel: NSPanel {
         let zone = CGRect(x: screen.frame.midX - geom.expandedWidth / 2, y: screen.frame.maxY - h, width: geom.expandedWidth, height: h)
         guard zone.contains(NSEvent.mouseLocation) else { return }
         dragBaseline = pb.changeCount   // once per drag
+        geom.wantsShelfFiles = true
         geom.requestedTab = Self.shelfTab
         if !geom.isExpanded {
             NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
@@ -336,7 +338,7 @@ public final class NotchPanel: NSPanel {
         // Close on outside click
         globalMouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
             guard let self = self, self.geom.isExpanded,
-                  !CommandLine.arguments.contains("--expanded") else { return }
+                  !LaunchArgs.all.contains("--expanded") else { return }
             let mouseLoc = NSEvent.mouseLocation
             if !self.frame.contains(mouseLoc) {
                 DispatchQueue.main.async {
@@ -356,13 +358,13 @@ public final class NotchPanel: NSPanel {
         localMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
             // Only clicks in the island's own window: a click on one of its menus is not "outside".
             guard let self = self, event.window === self, self.geom.isExpanded,
-                  !CommandLine.arguments.contains("--expanded") else { return event }
+                  !LaunchArgs.all.contains("--expanded") else { return event }
             let windowPoint = event.locationInWindow
-                let currentW = geom.expandedWidth
-            let currentH = geom.expandedHeight
+            let currentW = self.geom.expandedWidth
+            let currentH = self.geom.expandedHeight
             guard let cv = self.contentView else { return event }
             let activeX = (cv.bounds.width - currentW) / 2
-            let activeY = cv.bounds.height - currentH
+            let activeY = cv.bounds.height - currentH - self.geom.insetTop(idle: false)   // same rect as hitTest
             let activeRect = CGRect(x: activeX, y: activeY, width: currentW, height: currentH)
 
             if !activeRect.contains(windowPoint) {

@@ -27,7 +27,8 @@ enum LyricSplitter {
             let widths = parts.map { width($0, font) }
             let total = max(widths.reduce(0, +), 1)
             // Share only the time that is actually sung; the instrumental tail stays with the last part.
-            let duration = line.sweepDuration
+            // Never past the line's own end (sweepDuration is at least 0.5s): parts must stay in time order.
+            let duration = min(line.sweepDuration, max(line.endTime - line.startTime, 0))
             var start = line.startTime
             for (i, part) in parts.enumerated() {
                 let end = i == parts.count - 1 ? line.endTime : start + duration * Double(widths[i] / total)
@@ -56,8 +57,13 @@ enum LyricSplitter {
         return (0x4E00...0x9FFF).contains(v) || (0x30A1...0x30FA).contains(v)
     }
 
+    /// Letters of space-separated scripts (Latin with accents, Cyrillic, Hangul…) and apostrophes: never split inside
+    /// a word. Chinese characters and kana are left out, those split between any two characters.
     private static func isWordChar(_ c: Character) -> Bool {
-        c.isASCII && (c.isLetter || c.isNumber || c == "'")
+        guard c.isLetter || c.isNumber || c == "'" || c == "’" else { return false }
+        guard let v = c.unicodeScalars.first?.value else { return false }
+        return !(isHiragana(c) || isKanjiOrKatakana(c) || (0x3400...0x4DBF).contains(v)
+                 || (0xF900...0xFAFF).contains(v) || (0x20000...0x2FFFF).contains(v))
     }
 
     private static func splitText(_ text: String, maxWidth: CGFloat, font: NSFont, forcedParts: Int? = nil) -> [String] {

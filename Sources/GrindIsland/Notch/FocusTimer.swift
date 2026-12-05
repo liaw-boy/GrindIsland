@@ -81,7 +81,7 @@ final class FocusTimer: ObservableObject {
     func resume() { clock.resume(at: Date()); run() }
     func stop() { clock.stop(); update() }
     /// Ends the current phase now (focus → break, break → done).
-    func skip() { if clock.endsAt != nil { clock.endsAt = Date() } else if clock.pausedLeft != nil { clock.resume(at: Date()); clock.endsAt = Date() }; fire() }
+    func skip() { if clock.endsAt != nil { clock.endsAt = Date() } else if clock.pausedLeft != nil { clock.resume(at: Date()); clock.endsAt = Date() }; fire(); if clock.isRunning { run() } }
 
     private func run() {
         update()

@@ -1,74 +1,111 @@
 import AppKit
 import SwiftUI
 
-/// Screen recording from the island (設定 › 功能 › 螢幕錄影): macOS's own `screencapture -v` records the display under
-/// the pointer; the collapsed island shows the time and a stop button, so nothing needs the menu bar.
+/// Screen recording from the island (設定 › 功能 › 螢幕錄影): ScreenCaptureKit (`ScreenCapture`) records the display
+/// under the pointer, with the Mac's own sound and optionally the microphone (macOS's own recorder cannot take the
+/// Mac's sound). The collapsed island shows the time and a stop button, so nothing needs the menu bar.
 /// The movie goes to the screenshot folder (and so shows up on the screenshot shelf).
 final class ScreenRecorder: ObservableObject {
     static let shared = ScreenRecorder()
 
     @Published private(set) var started: Date?
     @Published private(set) var now = Date()
+    @Published private(set) var paused = false
     var recording: Bool { started != nil }
+    private var pausedTotal: TimeInterval = 0
+    private var pausedSince: Date?
 
-    private var process: Process?
+    /// Recorded time so far, without the pauses.
+    var elapsed: TimeInterval {
+        guard let s = started else { return 0 }
+        return (pausedSince ?? now).timeIntervalSince(s) - pausedTotal
+    }
+
+    private var capture: ScreenCapture?
     private var ticker: Timer?
     private var file: URL?
 
     func toggle() { recording ? stop() : start() }
 
-    /// `folder` is for tests (`--test-record=`); normally the screenshot folder.
-    func start(into folder: URL? = nil) {
-        guard process == nil, AppSettings.shared.screenRecording else { return }
-        let mouse = NSEvent.mouseLocation
-        let index = (NSScreen.screens.firstIndex { $0.frame.contains(mouse) } ?? 0) + 1   // screencapture counts from 1
-        let out = (folder ?? ScreenshotShelf.folder).appendingPathComponent(Self.fileName(at: Date()))
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
-        p.arguments = ["-v", "-k", "-x", "-D", String(index), out.path]   // video, show clicks, no sound
-        p.terminationHandler = { [weak self] proc in DispatchQueue.main.async { self?.finished(proc) } }
-        do { try p.run() } catch { return }
-        process = p
-        file = out
-        started = Date()
+    func togglePause() {
+        guard recording, let c = capture else { return }
+        if let since = pausedSince { pausedTotal += Date().timeIntervalSince(since); pausedSince = nil } else { pausedSince = Date() }
         now = Date()
-        ticker = Timer.commonModeTimer(interval: 1, repeats: true) { [weak self] _ in self?.now = Date() }
+        paused = pausedSince != nil
+        c.setPaused(paused)
     }
 
-    /// A screenshot of an area or a window you pick (macOS's own crosshair), into the screenshot folder.
-    func screenshot() {
+    /// `folder` is for tests (`--test-record=`); normally the screenshot folder.
+    func start(into folder: URL? = nil) {
+        guard capture == nil, AppSettings.shared.screenRecording else { return }
+        let mouse = NSEvent.mouseLocation
+        let screen = NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main ?? NSScreen.screens.first
+        guard let screen = screen,
+              let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID else { return }
+        let out = (folder ?? ScreenshotShelf.folder).appendingPathComponent(Self.fileName(at: Date()))
+        let c = ScreenCapture()
+        capture = c
+        file = out
+        let options = ScreenCapture.Options(systemAudio: AppSettings.shared.recordSystemAudio,
+                                            microphone: AppSettings.shared.recordMicrophone)
+        c.start(displayID: id, scale: screen.backingScaleFactor, to: out, options: options, ready: { [weak self] ok in
+            guard let self = self, self.capture === c else { return }
+            guard ok else { self.capture = nil; self.file = nil; Self.cannotRecord(); return }
+            self.started = Date()
+            self.now = Date()
+            self.ticker = Timer.commonModeTimer(interval: 1, repeats: true) { [weak self] _ in self?.now = Date() }
+        }, ended: { [weak self] saved in self?.finished(saved: saved) })
+    }
+
+    /// `.screen`: the whole display under the pointer at once. `.pick`: macOS's own crosshair, drag an area or press
+    /// Space and click a window. Both go to the screenshot folder.
+    enum ShotKind { case screen, pick }
+
+    /// The arguments for `screencapture` (pure, for tests): `display` counts from 1 like screencapture does.
+    static func screenshotArguments(_ kind: ShotKind, display: Int, file: String) -> [String] {
+        switch kind {
+        case .screen: return ["-D", String(display), file]
+        case .pick: return ["-i", file]   // interactive: drag an area, or Space for a window; Esc cancels
+        }
+    }
+
+    func screenshot(_ kind: ShotKind = .pick) {
+        let mouse = NSEvent.mouseLocation
+        let display = (NSScreen.screens.firstIndex { $0.frame.contains(mouse) } ?? 0) + 1
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "yyyy-MM-dd HH.mm.ss"
         let out = ScreenshotShelf.folder.appendingPathComponent("截圖 \(f.string(from: Date())).png")
         // The island closes first, so it is not in the way of the selection.
         withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) { NotchGeometry.all.allObjects.forEach { $0.isExpanded = false } }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+        // Whole screen: wait for the island to finish closing, so it is in the picture as it normally looks.
+        DispatchQueue.main.asyncAfter(deadline: .now() + (kind == .screen ? 0.5 : 0.35)) {
             let p = Process()
             p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
-            p.arguments = ["-i", out.path]   // interactive: drag an area, or Space for a window; Esc cancels
+            p.arguments = Self.screenshotArguments(kind, display: display, file: out.path)
             try? p.run()
         }
     }
 
-    /// Ctrl-C to screencapture: it stops and writes the movie.
-    func stop() { process?.interrupt() }
+    /// Stops and writes the movie (the notice follows once the file is closed).
+    func stop() { capture?.stop() }
 
-    private func finished(_ p: Process) {
-        let ran = started.map { Date().timeIntervalSince($0) } ?? 0
+    private func finished(saved: Bool) {
         ticker?.invalidate(); ticker = nil
-        process = nil
+        capture = nil
         started = nil
-        let saved = file.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
+        paused = false; pausedSince = nil; pausedTotal = 0
         if saved {
             NoticeCenter.shared.post(IslandNotice(icon: "record.circle", tint: .white, title: "錄影已儲存",
                                                   detail: file?.lastPathComponent ?? "", trailing: "✓"), seconds: 3)
-        } else if ran < 3 {
-            // Ended at once without a file: most likely no Screen Recording permission yet.
-            NoticeCenter.shared.post(IslandNotice(icon: "exclamationmark.triangle.fill", tint: .orange, title: "無法錄影",
-                                                  detail: "到「系統設定 › 隱私權與安全性 › 螢幕與系統錄音」允許 GrindIsland", trailing: "!"), seconds: 5)
         }
         file = nil
+    }
+
+    /// Could not start: most likely no Screen Recording permission yet.
+    private static func cannotRecord() {
+        NoticeCenter.shared.post(IslandNotice(icon: "exclamationmark.triangle.fill", tint: .orange, title: "無法錄影",
+                                              detail: "到「系統設定 › 隱私權與安全性 › 螢幕與系統錄音」允許 GrindIsland", trailing: "!"), seconds: 5)
     }
 
     /// "螢幕錄影 2026-11-02 21.05.33.mov", like macOS names its own recordings.

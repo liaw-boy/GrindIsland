@@ -5,3 +5,8 @@ GrindIsland.app/
 dist/
 graphify-out/
 /*.png
+.env
+.env.*
+*.pem
+*.p12
+*.key

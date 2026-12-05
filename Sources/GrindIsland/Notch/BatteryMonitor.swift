@@ -58,7 +58,8 @@ final class BatteryMonitor {
                                 title: "充電中", detail: "已接上電源", trailing: "\(new.percent)%",
                                 battery: new.percent, charging: true)
         }
-        if !new.onAC, let mark = lowLevels.first(where: { new.percent <= $0 && old.percent > $0 }) {
+        // The lowest mark crossed: 21% → 9% after sleep is the 10% notice, not the 20% one.
+        if !new.onAC, let mark = lowLevels.filter({ new.percent <= $0 && old.percent > $0 }).min() {
             return IslandNotice(icon: mark <= 10 ? "battery.0percent" : "battery.25percent",
                                 tint: mark <= 10 ? .red : .orange,
                                 title: "電量低", detail: "剩 \(new.percent)%，記得充電", trailing: "\(new.percent)%",

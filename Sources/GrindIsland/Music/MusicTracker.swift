@@ -46,6 +46,22 @@ public struct TrackInfo: Equatable, Sendable {
     }
 }
 
+/// The player app the island follows.
+public enum PlayerSource: String, Sendable { case music, spotify }
+
+/// One poll of a player, parsed (see `MusicTracker.parseReading`).
+struct PlayerReading: Equatable {
+    var title: String
+    var artist: String
+    var duration: Double
+    var position: Double
+    var playing: Bool
+    var favorited: Bool
+    var shuffle: Bool?
+    var repeatMode: String?
+    var artworkURL: String?
+}
+
 public final class MusicTracker: ObservableObject, @unchecked Sendable {
     public static let shared = MusicTracker()
 
@@ -59,6 +75,9 @@ public final class MusicTracker: ObservableObject, @unchecked Sendable {
     @Published public var hasTrack: Bool = false
     /// Vivid color sampled from the artwork, used to tint the highlighted lyric.
     @Published public var artworkTint: Color = .white
+    /// Which app the current track comes from. Spotify has no favourite and only repeat on/off.
+    @Published public var source: PlayerSource = .music
+    private var artworkURL: String?   // Spotify: the cover's web address (main thread)
 
     private var anchorTime: Double = 0.0
     private var anchorPosition: Double = 0.0
@@ -67,13 +86,28 @@ public final class MusicTracker: ObservableObject, @unchecked Sendable {
     private var idleStreak = 0    // consecutive polls without a track (main thread)
     private var polling = false   // only touched on `queue`: skip a poll while one is still running
     private var pollScript: NSAppleScript?   // only touched on `queue`
+    private var spotifyScript: NSAppleScript?   // only touched on `queue`; compiled only once Spotify runs
+    private var queueSource: PlayerSource = .music   // `source` as seen on `queue`
+    static let spotifyID = "com.spotify.client"
 
     /// Continuous playback position (main thread): the last polled position plus elapsed time, so
     /// lyrics and the progress bar advance smoothly between the 1s AppleScript polls.
+    /// This song's own lyric correction (`LyricOffsets`), on top of the global lead.
+    @Published private(set) var songOffset: Double = 0
+
+    /// Moves this song's lyrics earlier (positive) or later; remembered for the song.
+    func nudgeSongOffset(by delta: Double) {
+        songOffset = LyricOffsets.shared.set(songOffset + delta, title: currentTrack.title, artist: currentTrack.artist)
+    }
+
+    func resetSongOffset() {
+        songOffset = LyricOffsets.shared.set(0, title: currentTrack.title, artist: currentTrack.artist)
+    }
+
     public func livePosition(forLyrics: Bool = false) -> Double {
-        guard isPlaying else { return anchorPosition }
-        let lead = forLyrics ? AppSettings.shared.lyricLead : 0
-        let p = anchorPosition + (CACurrentMediaTime() - anchorTime) + lead
+        // The lyric lead applies while paused too, or pausing just before a line would step back to the previous one.
+        let lead = forLyrics ? AppSettings.shared.lyricLead + songOffset : 0
+        let p = anchorPosition + (isPlaying ? CACurrentMediaTime() - anchorTime : 0) + lead
         let d = currentTrack.duration
         return d > 0 ? min(p, d) : p
     }
@@ -95,7 +129,13 @@ public final class MusicTracker: ObservableObject, @unchecked Sendable {
         ) { [weak self] _ in
             self?.poll()
         }
+        spotifyObserver = DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("com.spotify.client.PlaybackStateChanged"), object: nil, queue: nil
+        ) { [weak self] _ in
+            self?.poll()
+        }
     }
+    private var spotifyObserver: NSObjectProtocol?
 
     public func stop() {
         DispatchQueue.main.async { [weak self] in
@@ -104,121 +144,185 @@ public final class MusicTracker: ObservableObject, @unchecked Sendable {
         }
     }
 
+    private static let musicPollSource = """
+    if application "Music" is running then
+        tell application "Music"
+            set pState to player state as string
+            if pState is "playing" or pState is "paused" then
+                set tName to name of current track
+                set tArtist to artist of current track
+                set tDur to duration of current track
+                set tPos to player position
+                set fav to "0"
+                try
+                    if favorited of current track then set fav to "1"
+                end try
+                set sh to "0"
+                try
+                    if shuffle enabled then set sh to "1"
+                end try
+                set rp to "off"
+                try
+                    set rp to song repeat as string
+                end try
+                return tName & "|||" & tArtist & "|||" & tDur & "|||" & tPos & "|||" & pState & "|||" & fav & "|||" & sh & "|||" & rp
+            end if
+        end tell
+    end if
+    return "IDLE"
+    """
+
+    /// Same fields as Music's, plus the cover's web address (Spotify gives no image data). Duration is in ms.
+    private static let spotifyPollSource = """
+    if application "Spotify" is running then
+        tell application "Spotify"
+            set pState to player state as string
+            if pState is "playing" or pState is "paused" then
+                set t to current track
+                set sh to "0"
+                try
+                    if shuffling then set sh to "1"
+                end try
+                set rp to "false"
+                try
+                    if repeating then set rp to "true"
+                end try
+                set art to ""
+                try
+                    set a to artwork url of t
+                    if a is not missing value then set art to a
+                end try
+                return (name of t) & "|||" & (artist of t) & "|||" & (duration of t) & "|||" & player position & "|||" & pState & "|||-|||" & sh & "|||" & rp & "|||" & art
+            end if
+        end tell
+    end if
+    return "IDLE"
+    """
+
+    /// Runs a poll script, compiling it the first time (compiling on every poll, twice a second, was a steady CPU cost).
+    private func run(_ script: inout NSAppleScript?, _ source: String) -> String {
+        var error: NSDictionary?
+        if script == nil, let s = NSAppleScript(source: source), s.compileAndReturnError(&error) { script = s }
+        return script?.executeAndReturnError(&error).stringValue ?? "IDLE"
+    }
+
     public func poll() {
         queue.async { [weak self] in
             guard let self = self, !self.polling else { return }
             self.polling = true
             defer { self.polling = false }
 
-            let script = """
-            if application "Music" is running then
-                tell application "Music"
-                    set pState to player state as string
-                    if pState is "playing" or pState is "paused" then
-                        set tName to name of current track
-                        set tArtist to artist of current track
-                        set tDur to duration of current track
-                        set tPos to player position
-                        set fav to "0"
-                        try
-                            if favorited of current track then set fav to "1"
-                        end try
-                        set sh to "0"
-                        try
-                            if shuffle enabled then set sh to "1"
-                        end try
-                        set rp to "off"
-                        try
-                            set rp to song repeat as string
-                        end try
-                        return tName & "|||" & tArtist & "|||" & tDur & "|||" & tPos & "|||" & pState & "|||" & fav & "|||" & sh & "|||" & rp
-                    end if
-                end tell
-            end if
-            return "IDLE"
-            """
+            let music = Self.parseReading(self.run(&self.pollScript, Self.musicPollSource), source: .music)
+            // Only while Spotify runs: its script is compiled against Spotify's dictionary, and compiling it without
+            // Spotify installed would make macOS ask where Spotify is.
+            var spotify: PlayerReading?
+            if !NSRunningApplication.runningApplications(withBundleIdentifier: Self.spotifyID).isEmpty {
+                spotify = Self.parseReading(self.run(&self.spotifyScript, Self.spotifyPollSource), source: .spotify)
+            }
 
-            var error: NSDictionary?
-            // Compiled once and reused: compiling it on every poll (twice a second) was a steady CPU cost.
-            if self.pollScript == nil, let s = NSAppleScript(source: script), s.compileAndReturnError(&error) { self.pollScript = s }
-            guard let appleScript = self.pollScript else { return }
-            let descriptor = appleScript.executeAndReturnError(&error)
-            let result = descriptor.stringValue ?? "IDLE"
-
-            if result == "IDLE" || result.isEmpty {
+            guard let (src, r) = Self.choose(music: music, spotify: spotify, current: self.queueSource) else {
                 DispatchQueue.main.async {
                     if self.isPlaying {
+                        // Freeze where playback got to: the anchor can be minutes old (last seek or track start).
+                        self.anchorPosition = self.livePosition()
+                        self.anchorTime = CACurrentMediaTime()
                         self.isPlaying = false
                         self.currentTrack.isPlaying = false
                     }
-                    // A single failed poll must not wipe the state; 3 in a row (~1.5s) means Music stopped or quit.
+                    // A single failed poll must not wipe the state; 3 in a row (~1.5s) means the player stopped or quit.
                     self.idleStreak += 1
                     if self.idleStreak >= 3 && self.hasTrack { self.resetToIdle() }
                 }
                 return
             }
-
-            let parts = result.components(separatedBy: "|||")
-            guard parts.count >= 5 else { return }
-
-            let title = parts[0]
-            let artist = parts[1]
-            let duration = Double(parts[2]) ?? 0.0
-            let reportedPos = Double(parts[3]) ?? 0.0
-            let stateStr = parts[4].lowercased()
-            let playing = (stateStr == "playing")
-
+            self.queueSource = src
             let now = CACurrentMediaTime()
 
             DispatchQueue.main.async {
                 self.idleStreak = 0
                 if !self.hasTrack { self.hasTrack = true }
-                self.isFavorited = parts.count > 5 && parts[5] == "1"
-                // Right after a click Music still reports the old shuffle / repeat for a moment: keep what was clicked.
-                if parts.count > 7, CACurrentMediaTime() > self.modeHoldUntil {
-                    let sh = parts[6] == "1", rp = Self.repeatMode(parts[7])
+                let sourceChanged = self.source != src
+                if sourceChanged { self.source = src }
+                self.isFavorited = r.favorited
+                // Right after a click the player still reports the old shuffle / repeat for a moment: keep what was clicked.
+                if let sh = r.shuffle, let rp = r.repeatMode, CACurrentMediaTime() > self.modeHoldUntil {
                     if sh != self.shuffle { self.shuffle = sh }
                     if rp != self.repeatMode { self.repeatMode = rp }
                 }
-                let trackChanged = (self.currentTrack.title != title || self.currentTrack.artist != artist)
-                let stateChanged = (self.isPlaying != playing)
+                let trackChanged = sourceChanged || self.currentTrack.title != r.title || self.currentTrack.artist != r.artist
+                let stateChanged = (self.isPlaying != r.playing)
+                let artChanged = r.artworkURL != self.artworkURL
+                self.artworkURL = r.artworkURL
 
-                self.isPlaying = playing
+                self.isPlaying = r.playing
 
                 // Re-anchor on track/state change, while paused (position must not drift), or when the
-                // extrapolated clock disagrees with Music by more than 0.5s (seek).
+                // extrapolated clock disagrees with the player by more than 0.5s (seek).
                 let expectedPos = self.anchorPosition + (now - self.anchorTime)
-                if trackChanged || stateChanged || !playing || abs(reportedPos - expectedPos) > 0.5 {
+                if trackChanged || stateChanged || !r.playing || abs(r.position - expectedPos) > 0.5 {
                     self.anchorTime = now
-                    self.anchorPosition = reportedPos
+                    self.anchorPosition = r.position
                 }
 
                 self.currentTrack = TrackInfo(
-                    title: title,
-                    artist: artist,
-                    duration: duration,
+                    title: r.title,
+                    artist: r.artist,
+                    duration: r.duration,
                     position: self.livePosition(),
-                    isPlaying: playing
+                    isPlaying: r.playing
                 )
 
-                if !trackChanged && self.currentArtwork == nil && now - self.lastArtworkTry > 5 {
+                if trackChanged || artChanged { self.artworkTries = 0 }
+                // A missing cover is retried every second a few times (Music often has no artwork yet right after a change), not all song long.
+                if trackChanged || artChanged || (self.currentArtwork == nil && self.artworkTries < 6 && now - self.lastArtworkTry > 1) {
                     self.lastArtworkTry = now
+                    self.artworkTries += 1
                     self.fetchArtwork()
                 }
 
                 if trackChanged {
-                    self.lastArtworkTry = now
-                    self.fetchArtwork()
-                    LyricService.shared.fetchLyrics(title: title, artist: artist, duration: duration)
+                    self.songOffset = LyricOffsets.shared.offset(title: r.title, artist: r.artist)
+                    LyricService.shared.fetchLyrics(title: r.title, artist: r.artist, duration: r.duration)
                 }
             }
         }
     }
 
+    /// Parses a poll script's line ("title|||artist|||duration|||position|||state|||fav|||shuffle|||repeat[|||art]").
+    static func parseReading(_ result: String, source: PlayerSource) -> PlayerReading? {
+        let p = result.components(separatedBy: "|||")
+        guard p.count >= 5 else { return nil }
+        let spotify = source == .spotify
+        let duration = number(p[2]) / (spotify ? 1000 : 1)
+        let repeatValue: String? = p.count > 7 ? (spotify ? (p[7] == "true" ? "all" : "off") : repeatMode(p[7])) : nil
+        return PlayerReading(title: p[0], artist: p[1], duration: duration, position: number(p[3]),
+                             playing: p[4].lowercased() == "playing", favorited: !spotify && p.count > 5 && p[5] == "1",
+                             shuffle: p.count > 6 ? p[6] == "1" : nil, repeatMode: repeatValue,
+                             artworkURL: spotify && p.count > 8 && !p[8].isEmpty ? p[8] : nil)
+    }
+
+    /// AppleScript writes reals with the system's decimal separator ("12,25" in many locales) and no grouping.
+    static func number(_ s: String) -> Double {
+        Double(s.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")) ?? 0
+    }
+
+    /// The player to follow: the one playing; when both or neither play, stay with the current one.
+    static func choose(music: PlayerReading?, spotify: PlayerReading?, current: PlayerSource) -> (PlayerSource, PlayerReading)? {
+        let open = [(PlayerSource.music, music), (PlayerSource.spotify, spotify)].compactMap { s, r in r.map { (s, $0) } }
+        let playing = open.filter { $0.1.playing }
+        let pool = playing.isEmpty ? open : playing
+        return pool.first { $0.0 == current } ?? pool.first
+    }
+
     private var lastArtworkTry: Double = 0
+    private var artworkTries = 0   // main thread
 
     /// Music stopped or quit: forget the track, artwork and lyrics so nothing stale stays on screen.
     private func resetToIdle() {
+        artworkURL = nil
+        // Back to Music: a control pressed now must not relaunch a Spotify that was quit.
+        source = .music
+        queue.async { self.queueSource = .music }
         isPlaying = false
         hasTrack = false
         currentTrack = TrackInfo()
@@ -226,6 +330,7 @@ public final class MusicTracker: ObservableObject, @unchecked Sendable {
         isFavorited = false
         artworkTint = .white
         anchorPosition = 0
+        songOffset = 0
         LyricService.shared.clear()
     }
 
@@ -257,27 +362,32 @@ public final class MusicTracker: ObservableObject, @unchecked Sendable {
         return Color(hue: Double(hue), saturation: Double(min(max(sat * 0.6, 0.18), 0.5)), brightness: 0.78)
     }
 
-    public func seek(to position: Double) {
+    /// Sends one command to the player the island follows (nil = that player cannot do it).
+    private func tell(music: String, spotify: String?) {
+        let app = source == .spotify ? "Spotify" : "Music"
+        guard let command = source == .spotify ? spotify : music else { return }
         queue.async {
-            let script = "tell application \"Music\" to set player position to \(position)"
             var error: NSDictionary?
-            NSAppleScript(source: script)?.executeAndReturnError(&error)
+            NSAppleScript(source: "tell application \"\(app)\" to \(command)")?.executeAndReturnError(&error)
             self.poll()
         }
     }
+
+    public func seek(to position: Double) {
+        tell(music: "set player position to \(position)", spotify: "set player position to \(position)")
+    }
+
+    /// Spotify has no favourite in its AppleScript dictionary.
+    public var canFavorite: Bool { source == .music }
 
     public func toggleFavorite() {
+        guard canFavorite else { return }
         let target = !isFavorited
         isFavorited = target
-        queue.async {
-            let script = "tell application \"Music\" to set favorited of current track to \(target)"
-            var error: NSDictionary?
-            NSAppleScript(source: script)?.executeAndReturnError(&error)
-            self.poll()
-        }
+        tell(music: "set favorited of current track to \(target)", spotify: nil)
     }
 
-    /// Music's own shuffle / repeat (the same as switching them in Music).
+    /// The player's own shuffle / repeat (the same as switching them in the app).
     /// Until this time, polls do not overwrite shuffle / repeat (the value just clicked).
     private var modeHoldUntil: CFTimeInterval = 0
 
@@ -285,58 +395,32 @@ public final class MusicTracker: ObservableObject, @unchecked Sendable {
         let target = !shuffle
         shuffle = target
         modeHoldUntil = CACurrentMediaTime() + 1.5
-        queue.async {
-            var error: NSDictionary?
-            NSAppleScript(source: "tell application \"Music\" to set shuffle enabled to \(target)")?.executeAndReturnError(&error)
-            self.poll()
-        }
+        tell(music: "set shuffle enabled to \(target)", spotify: "set shuffling to \(target)")
     }
 
-    /// Off → all → one → off, like Music's button.
+    /// Music: off → all → one → off, like its button. Spotify: off ↔ on.
     public func cycleRepeat() {
-        let target = Self.nextRepeat(repeatMode)
+        let target = Self.nextRepeat(repeatMode, source: source)
         repeatMode = target
         modeHoldUntil = CACurrentMediaTime() + 1.5
-        queue.async {
-            var error: NSDictionary?
-            NSAppleScript(source: "tell application \"Music\" to set song repeat to \(target)")?.executeAndReturnError(&error)
-            self.poll()
-        }
+        tell(music: "set song repeat to \(target)", spotify: "set repeating to \(target != "off")")
     }
 
-    static func nextRepeat(_ mode: String) -> String { mode == "off" ? "all" : mode == "all" ? "one" : "off" }
+    static func nextRepeat(_ mode: String, source: PlayerSource = .music) -> String {
+        if source == .spotify { return mode == "off" ? "all" : "off" }
+        return mode == "off" ? "all" : mode == "all" ? "one" : "off"
+    }
 
     /// Music reports "off" / "one" / "all"; anything else counts as off.
     static func repeatMode(_ s: String) -> String { ["one", "all"].contains(s.lowercased()) ? s.lowercased() : "off" }
 
-    public func togglePlayPause() {
-        queue.async {
-            let script = "tell application \"Music\" to playpause"
-            var error: NSDictionary?
-            NSAppleScript(source: script)?.executeAndReturnError(&error)
-            self.poll()
-        }
-    }
-
-    public func nextTrack() {
-        queue.async {
-            let script = "tell application \"Music\" to next track"
-            var error: NSDictionary?
-            NSAppleScript(source: script)?.executeAndReturnError(&error)
-            self.poll()
-        }
-    }
-
-    public func previousTrack() {
-        queue.async {
-            let script = "tell application \"Music\" to previous track"
-            var error: NSDictionary?
-            NSAppleScript(source: script)?.executeAndReturnError(&error)
-            self.poll()
-        }
-    }
+    public func togglePlayPause() { tell(music: "playpause", spotify: "playpause") }
+    public func nextTrack() { tell(music: "next track", spotify: "next track") }
+    public func previousTrack() { tell(music: "previous track", spotify: "previous track") }
 
     private func fetchArtwork() {
+        if source == .spotify { fetchSpotifyArtwork(); return }
+        let title = currentTrack.title, artist = currentTrack.artist
         queue.async { [weak self] in
             let path = NSTemporaryDirectory() + "grindisland_artwork.bin"
             try? FileManager.default.removeItem(atPath: path)
@@ -365,13 +449,41 @@ public final class MusicTracker: ObservableObject, @unchecked Sendable {
                 img = NSImage(data: data)
             }
             DispatchQueue.main.async {
-                if let img = img {
-                    self?.currentArtwork = img
-                    let tint = Self.dominantTint(of: img)
-                    self?.artworkTint = tint
-                }
-                else if self?.currentArtwork != nil && result == "none" { self?.currentArtwork = nil }
+                // A late answer for the previous track must not touch the new one's cover.
+                guard self?.source == .music, self?.currentTrack.title == title, self?.currentTrack.artist == artist else { return }
+                if let img = img { self?.show(artwork: img) }
+                // No cover, or reading it failed: drop the previous track's (a failure is retried while it is nil).
+                else if self?.currentArtwork != nil { self?.currentArtwork = nil; self?.artworkTint = .white }
             }
         }
+    }
+
+    private func show(artwork img: NSImage) {
+        currentArtwork = img
+        artworkTint = Self.dominantTint(of: img)
+    }
+
+    /// Spotify gives only the cover's address: download it (Spotify's image servers only, https, small files).
+    private func fetchSpotifyArtwork() {
+        guard let wanted = artworkURL, let url = Self.allowedArtworkURL(wanted) else { currentArtwork = nil; return }
+        var request = URLRequest(url: url, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 10)
+        request.setValue("GrindIsland/1.0", forHTTPHeaderField: "User-Agent")
+        URLSession.shared.dataTask(with: request) { [weak self] data, response, _ in
+            // Also checks where a redirect ended up, and refuses an announced oversize file before decoding.
+            let http = response as? HTTPURLResponse
+            let ok = http?.statusCode == 200 && http?.url.flatMap { Self.allowedArtworkURL($0.absoluteString) } != nil
+                && (http?.expectedContentLength ?? 0) < 5_000_000
+            let img = ok ? data.flatMap { $0.count < 5_000_000 ? NSImage(data: $0) : nil } : nil
+            DispatchQueue.main.async {
+                guard let self = self, self.source == .spotify, self.artworkURL == wanted else { return }   // the song moved on
+                if let img = img { self.show(artwork: img) } else { self.currentArtwork = nil }
+            }
+        }.resume()
+    }
+
+    static func allowedArtworkURL(_ s: String) -> URL? {
+        guard let u = URL(string: s), u.scheme == "https", let host = u.host?.lowercased(),
+              host == "i.scdn.co" || host.hasSuffix(".scdn.co") || host.hasSuffix(".spotifycdn.com") else { return nil }
+        return u
     }
 }

@@ -42,11 +42,13 @@ final class SystemMonitor: ObservableObject {
 
     func unwatch() {
         watchers = max(0, watchers - 1)
-        if watchers == 0 { timer?.invalidate(); timer = nil }
+        // Forget the baselines: the first sample after a pause would average CPU and network over the whole pause.
+        if watchers == 0 { timer?.invalidate(); timer = nil; lastCPU = nil; lastNet = nil }
     }
 
     private func sample() {
         var s = snap
+        let primed = lastCPU != nil   // the first sample only sets the CPU/network baselines
         if let ticks = Self.cpuTicks() {
             if let last = lastCPU { s.cpu = Self.load(from: last, to: ticks) }
             lastCPU = ticks
@@ -67,6 +69,7 @@ final class SystemMonitor: ObservableObject {
         lastNet = (i, o, now)
         if let g = Self.gpuStats() { s.gpu = g.utilization; s.gpuMemory = g.memory }
         snap = s
+        guard primed else { return }
         if let g = s.gpu { gpuHistory = Array((gpuHistory + [g]).suffix(40)) }
         cpuHistory = Array((cpuHistory + [s.cpu]).suffix(40))
         memHistory = Array((memHistory + [s.memUsed / s.memTotal]).suffix(40))
@@ -293,6 +296,7 @@ struct SystemPageView: View {
                 Text(title).font(.system(size: 9.5, weight: .semibold)).textCase(.uppercase)
             }
             .foregroundColor(tint)
+            .lineLimit(1).minimumScaleFactor(0.7)   // narrow cards: shrink the title, never wrap it
             // One line whatever the number: a long one shrinks instead of wrapping and stretching the card.
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text(value).font(.system(size: 20, weight: .semibold, design: .rounded)).monospacedDigit()
@@ -361,7 +365,7 @@ final class BatteryStatus: ObservableObject {
     private var budsRead: Date?
 
     /// `--simulate-battery` pretends the charger is unplugged (screenshots of the saver page).
-    private static let simulateBattery = CommandLine.arguments.contains("--simulate-battery")
+    private static let simulateBattery = LaunchArgs.all.contains("--simulate-battery")
 
     func refresh() {
         reading = BatteryMonitor.read().map { Self.simulateBattery ? .init(percent: $0.percent, onAC: false) : $0 }

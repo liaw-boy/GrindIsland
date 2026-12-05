@@ -29,11 +29,15 @@
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>GrindIsland 需要控制「音樂」（讀取播放資訊與歌詞、播放控制），以及「cmux」（點 Agent 卡片的箭頭時，跳到該 Agent 所在的終端機分頁）。</string>
+	<string>GrindIsland 需要控制「音樂」或「Spotify」（讀取播放資訊、播放控制）。</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>GrindIsland 在瀏海顯示你的行程與即將開始的會議，並可新增行程。</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>GrindIsland 在你開啟「錄電腦的聲音」時，把 Mac 播放的聲音錄進螢幕錄影。</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>GrindIsland 在你開啟「錄麥克風」時，把麥克風的聲音錄進螢幕錄影。</string>
 	<key>NSRemindersFullAccessUsageDescription</key>
 	<string>GrindIsland 在行事曆分頁顯示當天的提醒事項，並可將其標示為完成。</string>
 	<key>SUEnableAutomaticChecks</key>

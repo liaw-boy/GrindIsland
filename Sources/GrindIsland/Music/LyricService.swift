@@ -97,6 +97,7 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
     private var fetchGeneration = 0
     private var activeTitle: String = ""
     private var activeArtist: String = ""
+    private var activeDuration = 0   // whole seconds: "Song" and "Song - Live" clean to the same title
     private var syncTimer: Timer?
     private var syncLink: CADisplayLink?
     private var syncTarget: SyncTarget?
@@ -107,6 +108,9 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
 
     private init() {
         startSyncLoop()
+        // The display link belongs to one screen: rebuild it when screens change (it can stop with an unplugged display).
+        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil,
+                                               queue: .main) { [weak self] _ in self?.startSyncLoop() }
         // Re-split when the font size, island width or the split option changes.
         settingsObserver = AppSettings.shared.objectWillChange
             .receive(on: DispatchQueue.main)
@@ -122,6 +126,7 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
         isIntro = false
         activeTitle = ""
         activeArtist = ""
+        activeDuration = 0
         rawDoc = nil
         translationIsMachine = false
         currentLyrics = nil
@@ -164,6 +169,8 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
     private func startSyncLoop() {
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
+            self.syncLink?.invalidate(); self.syncLink = nil
+            self.syncTimer?.invalidate(); self.syncTimer = nil
             // Tick with the display (a 30Hz timer beats against a 60/120Hz screen, so the sweep advanced unevenly).
             if let screen = NSScreen.main {
                 let target = SyncTarget { [weak self] in self?.updateSync() }
@@ -231,9 +238,10 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
         let cleanTitle = cleanQuery(title)
         let cleanArtist = cleanQuery(artist)
 
-        guard cleanTitle != activeTitle || cleanArtist != activeArtist else { return }
+        guard cleanTitle != activeTitle || cleanArtist != activeArtist || Int(duration) != activeDuration else { return }
         self.activeTitle = cleanTitle
         self.activeArtist = cleanArtist
+        self.activeDuration = Int(duration)
 
         // New track: drop the previous song's lyrics right away, and ignore any in-flight request for it.
         fetchGeneration += 1
@@ -460,56 +468,40 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
         }.resume()
     }
 
+    /// The leading time tags of one LRC line and its text: `[00:12.00][01:30.00]副歌` → ([12, 90], "副歌").
+    /// Accepts `[mm:ss]`, `[mm:ss.x]`, `[mm:ss.xx]`, `[mm:ss.xxx]` (also `:` before the fraction); nil without a tag.
+    static func timeTags(_ line: String) -> (times: [Double], text: String)? {
+        var rest = Substring(line)
+        var times: [Double] = []
+        // ASCII digits only: `\d` would also take full-width ones, which Double() cannot read (lyrics come from the network).
+        while let m = rest.prefixMatch(of: #/\[([0-9]{1,3}):([0-9]{1,2})(?:[.:]([0-9]{1,3}))?\]/#),
+              let min = Double(m.1), let sec = Double(m.2) {
+            let frac = m.3.flatMap { f in Double(f).map { $0 / pow(10, Double(f.count)) } } ?? 0
+            times.append(min * 60 + sec + frac)
+            rest = rest[m.range.upperBound...]
+        }
+        return times.isEmpty ? nil : (times, rest.trimmingCharacters(in: .whitespacesAndNewlines))   // also a CRLF file's \r
+    }
+
+    private static func isLyricText(_ text: String) -> Bool {
+        !text.isEmpty && !isPlaceholder(text) && !isCreditLine(text) && !isCopyrightLine(text)
+    }
+
     static func parseLRC(lrc: String, translationLrc: String?) -> LyricDoc {
         var rawLines: [(time: Double, text: String)] = []
-        let pattern = "\\[(\\d{2}):(\\d{2})\\.(\\d{2,3})\\](.*)"
-        guard let regex = try? NSRegularExpression(pattern: pattern) else { return LyricDoc(lines: []) }
-
         for line in lrc.components(separatedBy: "\n") {
-            let nsStr = line as NSString
-            let matches = regex.matches(in: line, range: NSRange(location: 0, length: nsStr.length))
-            if let m = matches.first, m.numberOfRanges >= 5 {
-                let mStr = nsStr.substring(with: m.range(at: 1))
-                let sStr = nsStr.substring(with: m.range(at: 2))
-                let msStr = nsStr.substring(with: m.range(at: 3))
-                let text = nsStr.substring(with: m.range(at: 4)).trimmingCharacters(in: .whitespaces)
-
-                let mins = Double(mStr) ?? 0
-                let secs = Double(sStr) ?? 0
-                let msDiv = msStr.count == 3 ? 1000.0 : 100.0
-                let ms = (Double(msStr) ?? 0) / msDiv
-                let totalSecs = mins * 60 + secs + ms
-
-                if !text.isEmpty && !Self.isPlaceholder(text) && !Self.isCreditLine(text) && !Self.isCopyrightLine(text) {
-                    rawLines.append((totalSecs, text))
-                }
-            }
+            guard let (times, text) = timeTags(line), isLyricText(text) else { continue }
+            rawLines += times.map { ($0, text) }
         }
+        // Files are not always in time order (and repeated choruses list several times on one line).
+        rawLines.sort { $0.time < $1.time }
 
-        // Parse translation map: [timeSecs -> transText]
+        // Translation map: [timeSecs -> transText]. NetEase puts its notice in the translation too
+        // ("(翻译水平有限 授权网易云音乐使用)"), so the same filters apply.
         var transMap: [Double: String] = [:]
-        if let transLrc = translationLrc {
-            for line in transLrc.components(separatedBy: "\n") {
-                let nsStr = line as NSString
-                let matches = regex.matches(in: line, range: NSRange(location: 0, length: nsStr.length))
-                if let m = matches.first, m.numberOfRanges >= 5 {
-                    let mStr = nsStr.substring(with: m.range(at: 1))
-                    let sStr = nsStr.substring(with: m.range(at: 2))
-                    let msStr = nsStr.substring(with: m.range(at: 3))
-                    let text = nsStr.substring(with: m.range(at: 4)).trimmingCharacters(in: .whitespaces)
-
-                    let mins = Double(mStr) ?? 0
-                    let secs = Double(sStr) ?? 0
-                    let msDiv = msStr.count == 3 ? 1000.0 : 100.0
-                    let ms = (Double(msStr) ?? 0) / msDiv
-                    let totalSecs = mins * 60 + secs + ms
-
-                    // NetEase puts its notice in the translation too ("(翻译水平有限 授权网易云音乐使用)").
-                    if !text.isEmpty && !Self.isPlaceholder(text) && !Self.isCreditLine(text) && !Self.isCopyrightLine(text) {
-                        transMap[totalSecs] = text
-                    }
-                }
-            }
+        for line in (translationLrc ?? "").components(separatedBy: "\n") {
+            guard let (times, text) = timeTags(line), isLyricText(text) else { continue }
+            for t in times { transMap[t] = text }
         }
 
         // Build LyricLine array with endTimes
@@ -519,13 +511,8 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
             let nextTime = (i + 1 < rawLines.count) ? rawLines[i + 1].time : (item.time + 5.0)
 
             // Find closest translation within 0.5s tolerance
-            var matchTrans: String? = nil
-            for (tTime, tText) in transMap {
-                if abs(tTime - item.time) <= 0.5 {
-                    matchTrans = tText
-                    break
-                }
-            }
+            let matchTrans = transMap.filter { abs($0.key - item.time) <= 0.5 }
+                .min { abs($0.key - item.time) < abs($1.key - item.time) }?.value
 
             finalLines.append(LyricLine(
                 id: i,

@@ -1,0 +1,59 @@
+import AppKit
+import SwiftUI
+import Vision
+
+/// 擷取文字: pick an area with macOS's own crosshair, read the text in it with Vision (on this Mac, no network) and copy
+/// it. The picture is a temporary file, deleted as soon as it has been read.
+final class TextGrabber {
+    static let shared = TextGrabber()
+    private var busy = false
+
+    func grab() {
+        guard !busy else { return }
+        busy = true
+        // The island closes first, so it is not in the way of the selection.
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) { NotchGeometry.all.allObjects.forEach { $0.isExpanded = false } }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("grindisland-text-\(UUID().uuidString).png")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+            p.arguments = ["-i", "-x", file.path]   // drag an area (Space: a window); Esc cancels; no shutter sound
+            p.terminationHandler = { [weak self] _ in
+                defer { try? FileManager.default.removeItem(at: file) }
+                // Cancelled: no file, nothing to say.
+                guard let image = NSImage(contentsOf: file)?.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+                    DispatchQueue.main.async { self?.busy = false }
+                    return
+                }
+                let text = Self.recognize(image)
+                DispatchQueue.main.async {
+                    self?.busy = false
+                    if !text.isEmpty {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(text, forType: .string)
+                    }
+                    NoticeCenter.shared.post(Self.notice(for: text), seconds: 3)
+                }
+            }
+            do { try p.run() } catch { self.busy = false }
+        }
+    }
+
+    /// The text in `image`, line by line in reading order (blocking: call off the main thread).
+    static func recognize(_ image: CGImage) -> String {
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.usesLanguageCorrection = true
+        request.recognitionLanguages = ["zh-Hant", "zh-Hans", "en-US", "ja-JP"]
+        do { try VNImageRequestHandler(cgImage: image).perform([request]) } catch { return "" }
+        return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
+    }
+
+    static func notice(for text: String) -> IslandNotice {
+        guard !text.isEmpty else {
+            return IslandNotice(icon: "text.viewfinder", tint: .orange, title: "擷取文字", detail: "這個範圍裡沒有找到文字", trailing: "0")
+        }
+        let preview = String(text.replacingOccurrences(of: "\n", with: " ").prefix(40))
+        return IslandNotice(icon: "text.viewfinder", tint: .green, title: "已複製文字", detail: preview, trailing: "\(text.count) 字")
+    }
+}

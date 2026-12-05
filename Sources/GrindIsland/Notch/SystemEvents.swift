@@ -1,5 +1,4 @@
 import AppKit
-import Carbon
 import Network
 
 /// Mac state changes shown in the island: network up/down, displays plugged in or out, Low Power Mode, overheating and
@@ -14,12 +13,10 @@ final class SystemEvents {
     private var lastNet: Net?
     private var offlineShown = false
     private var screens: [String] = []
-    private var lastInput: String?
     private var lastThermal = ProcessInfo.processInfo.thermalState
 
     func start() {
         screens = NSScreen.screens.map(\.localizedName)
-        lastInput = Self.inputSourceName()
         pathMonitor.pathUpdateHandler = { [weak self] p in
             let n = Net(online: p.status == .satisfied, kind: Self.kind(of: p))
             DispatchQueue.main.async { self?.netChanged(n) }
@@ -37,9 +34,6 @@ final class SystemEvents {
         nc.addObserver(forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
             self?.thermalChanged()
         }
-        DistributedNotificationCenter.default().addObserver(
-            forName: NSNotification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String), object: nil, queue: .main
-        ) { [weak self] _ in self?.inputChanged() }
     }
 
     // MARK: Handlers (the first reading after launch is never announced)
@@ -74,13 +68,6 @@ final class SystemEvents {
         NoticeCenter.shared.post(note, seconds: 4)
     }
 
-    private func inputChanged() {
-        guard let name = Self.inputSourceName(), name != lastInput else { return }
-        lastInput = name
-        guard AppSettings.shared.inputSourceNotices else { return }
-        NoticeCenter.shared.post(Self.inputNotice(name), seconds: 1.2)
-    }
-
     // MARK: Pure notice builders
 
     /// Only going offline and coming back (switching interfaces, VPNs coming and going are not news).
@@ -113,21 +100,10 @@ final class SystemEvents {
                             detail: critical ? "已大幅降速，建議關掉吃效能的工作" : "系統正在降速散熱", trailing: critical ? "!!" : "!")
     }
 
-    static func inputNotice(_ name: String) -> IslandNotice {
-        let n = clip(name)
-        return IslandNotice(icon: "keyboard", tint: .white, title: "輸入法", detail: n, trailing: String(n.prefix(1)))
-    }
-
     // MARK: Readers
 
     private static func kind(of p: NWPath) -> String {
         p.usesInterfaceType(.wifi) ? "Wi-Fi" : p.usesInterfaceType(.wiredEthernet) ? "有線網路" : p.usesInterfaceType(.cellular) ? "行動網路" : "其他網路"
-    }
-
-    private static func inputSourceName() -> String? {
-        guard let src = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(),
-              let ptr = TISGetInputSourceProperty(src, kTISPropertyLocalizedName) else { return nil }
-        return Unmanaged<CFString>.fromOpaque(ptr).takeUnretainedValue() as String
     }
 
     /// Names come from devices and the system: shown only, on one line.

@@ -17,6 +17,7 @@ final class BatteryMonitorTests: XCTestCase {
         XCTAssertNil(BatteryMonitor.notice(from: R(percent: 20, onAC: false), to: R(percent: 19, onAC: false)))
         XCTAssertEqual(BatteryMonitor.notice(from: R(percent: 11, onAC: false), to: R(percent: 10, onAC: false))?.tint, .red)
         XCTAssertNil(BatteryMonitor.notice(from: R(percent: 21, onAC: true), to: R(percent: 20, onAC: true)), "charging")
+        XCTAssertEqual(BatteryMonitor.notice(from: R(percent: 21, onAC: false), to: R(percent: 9, onAC: false))?.tint, .red, "both marks crossed")
     }
 }
 

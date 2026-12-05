@@ -125,3 +125,21 @@ final class CalendarTitleTests: XCTestCase {
         XCTAssertFalse(on(d(11, 16), d(11, 2), fourTimes))
     }
 }
+
+final class CalendarMonthDotsTests: XCTestCase {
+    private var cal: Calendar { var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "UTC")!; return c }
+    private func d(_ m: Int, _ day: Int, _ h: Int = 0) -> Date { cal.date(from: DateComponents(year: 2030, month: m, day: day, hour: h))! }
+
+    func testMultiDayEventsMarkEveryDayInTheMonth() {
+        let month = d(12, 1), end = d(12, 32)
+        let days = CalendarService.daysCovered([
+            (d(11, 30, 9), d(12, 3, 18)),   // trip from last month
+            (d(12, 10), d(12, 12)),         // all-day, two days (ends at 00:00 of the 12th)
+            (d(12, 20, 10), d(12, 20, 11)), // one hour
+            (d(12, 25, 8), d(12, 25, 8)),   // zero length
+            (d(12, 31, 22), d(1, 2, 10)),   // runs into next month
+            (d(11, 1), d(12, 1)),           // ended exactly as the month began
+        ], month: month, end: end, calendar: cal)
+        XCTAssertEqual(days, [1, 2, 3, 10, 11, 20, 25, 31])
+    }
+}

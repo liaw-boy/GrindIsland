@@ -82,9 +82,9 @@ public final class NotchGeometry: ObservableObject {
         if let o = screenObserver { NotificationCenter.default.removeObserver(o); screenObserver = nil }
         isExpanded = false
     }
-    /// `--tab=N` launch argument (0 lyrics, 1 office, 2 agents) — used for visual verification.
+    /// `--tab=N` launch argument (0 lyrics, 2 timer, 3 calendar, 4 shelf, 5 system, 6 controls) — used for visual verification.
     public static var launchTab: Int = {
-        for a in CommandLine.arguments where a.hasPrefix("--tab=") { return Int(a.dropFirst(6)) ?? 0 }
+        for a in LaunchArgs.all where a.hasPrefix("--tab=") { return Int(a.dropFirst(6)) ?? 0 }
         return 0
     }()
 
@@ -105,18 +105,17 @@ public final class NotchGeometry: ObservableObject {
     public var wideBar = false
     /// A page the island should open on (set by things outside the view, e.g. a file drag reaching the notch).
     @Published var requestedTab: Int?
+    /// A file is being dragged to the island: the 暫存 page shows its 檔案 side (not the screenshots) to drop it on.
+    @Published var wantsShelfFiles = false
     @Published public var compactHeight: CGFloat = 66
     @Published public var expandedWidth: CGFloat = 572
     @Published public var baseExpandedHeight: CGFloat = 172
-    /// A permission request opened for review (from the collapsed ✓): the island grows to show all of it.
-    @Published var reviewingApproval: UUID?
-    static let reviewExtra: CGFloat = 150
-    public var expandedHeight: CGFloat { baseExpandedHeight + (reviewingApproval != nil ? Self.reviewExtra : 0) }
+    public var expandedHeight: CGFloat { baseExpandedHeight }
     /// The window is sized once for the tallest island, so it never resizes (only SwiftUI animates).
-    var maxExpandedHeight: CGFloat { baseExpandedHeight + Self.reviewExtra }
+    var maxExpandedHeight: CGFloat { baseExpandedHeight }
     /// True while the pointer is on or just around the collapsed island (drives the "protrude" effect).
     @Published public var pointerNear: Bool = false
-    @Published public var isExpanded: Bool = CommandLine.arguments.contains("--expanded")
+    @Published public var isExpanded: Bool = LaunchArgs.all.contains("--expanded")
 
     private var settingsObserver: AnyCancellable?
 
@@ -183,7 +182,7 @@ public final class NotchGeometry: ObservableObject {
         let rightAux = screen.auxiliaryTopRightArea
 
         // `--simulate-no-notch` pretends the display has no notch (for checking the external-display look).
-        let simulateNoNotch = CommandLine.arguments.contains("--simulate-no-notch")
+        let simulateNoNotch = LaunchArgs.all.contains("--simulate-no-notch")
         hasNotch = !simulateNoNotch && screen.safeAreaInsets.top > 0 && leftAux != nil && rightAux != nil
         if let left = leftAux, let right = rightAux, hasNotch {
             realNotchSize = CGSize(width: right.minX - left.maxX, height: screen.safeAreaInsets.top)

@@ -29,7 +29,11 @@ final class MediaKeys {
         if trusted { start(); return }
         let prompt = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
         _ = AXIsProcessTrustedWithOptions([prompt: true] as CFDictionary)
-        // Start as soon as permission is granted in System Settings.
+        waitForPermission()
+    }
+
+    /// Starts the tap as soon as permission is granted in System Settings (no prompt).
+    private func waitForPermission() {
         waitTimer?.invalidate()
         waitTimer = Timer.commonModeTimer(interval: 2, repeats: true) { [weak self] t in
             guard let self = self, AppSettings.shared.takeOverMediaKeys else { t.invalidate(); return }
@@ -60,7 +64,10 @@ final class MediaKeys {
     private func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         // macOS turns a slow tap off; turn it back on.
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            if let t = tap { CGEvent.tapEnable(tap: t, enable: true) }
+            // Permission taken away: drop the dead tap and rebuild it once permission is back.
+            if !trusted || !(tap.map(CFMachPortIsValid) ?? false) {
+                DispatchQueue.main.async { self.stop(); self.waitForPermission() }
+            } else if let t = tap { CGEvent.tapEnable(tap: t, enable: true) }
             return Unmanaged.passUnretained(event)
         }
         guard type.rawValue == 14, let ns = NSEvent(cgEvent: event), ns.subtype.rawValue == 8,

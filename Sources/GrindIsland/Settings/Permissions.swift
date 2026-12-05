@@ -33,7 +33,7 @@ enum Permissions {
         let uses: String
         let pane: String            // System Settings › Privacy & Security anchor
         let state: () -> State
-        /// Only listed when this is true (e.g. an app that not everyone has installed).
+        /// Only listed when this is true (an app not everyone has installed).
         var applies: () -> Bool = { true }
     }
 
@@ -48,9 +48,9 @@ enum Permissions {
              pane: "Privacy_Reminders", state: { ek(.reminder) }),
         Item(id: "music", title: "自動化（音樂）", icon: "music.note", uses: "歌詞、播放控制、隨機與循環播放",
              pane: "Privacy_Automation", state: { automation("com.apple.Music") }),
-        Item(id: "cmux", title: "自動化（cmux）", icon: "terminal", uses: "從 Agent 卡片跳到它的終端機分頁",
-             pane: "Privacy_Automation", state: { automation("com.cmuxterm.app") },
-             applies: { NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.cmuxterm.app") != nil }),
+        Item(id: "spotify", title: "自動化（Spotify）", icon: "music.note", uses: "Spotify 的歌詞與播放控制",
+             pane: "Privacy_Automation", state: { automation(MusicTracker.spotifyID) },
+             applies: { NSWorkspace.shared.urlForApplication(withBundleIdentifier: MusicTracker.spotifyID) != nil }),
         Item(id: "paste", title: "從其他 App 貼上", icon: "doc.on.clipboard", uses: "剪貼簿歷史",
              pane: "Privacy_Pasteboard", state: { paste() }),
     ]
@@ -87,9 +87,6 @@ enum Permissions {
         }
     }
 
-    /// The permissions that apply on this Mac.
-    static var shown: [Item] { items.filter { $0.applies() } }
-
     static func open(_ pane: String) {
         if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)") { NSWorkspace.shared.open(u) }
     }
@@ -103,7 +100,7 @@ struct PermissionsPage: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(spacing: 0) {
-                ForEach(Array(Permissions.shown.enumerated()), id: \.element.id) { i, p in
+                ForEach(Array(Permissions.items.filter { $0.applies() }.enumerated()), id: \.element.id) { i, p in
                     if i > 0 { Rectangle().fill(Color.white.opacity(0.07)).frame(height: 1).padding(.leading, 52) }
                     row(p)
                 }
@@ -114,12 +111,12 @@ struct PermissionsPage: View {
             Text("在系統設定允許之後，這裡幾秒內會自動更新。權限都在「系統設定 › 隱私權與安全性」，可以隨時收回；收回後用到它的功能會停下來，其他功能照常。")
                 .font(.system(size: 11)).foregroundColor(.white.opacity(0.4)).fixedSize(horizontal: false, vertical: true)
         }
-        .onAppear { refresh(); timer = Timer.commonModeTimer(interval: 2, repeats: true) { _ in refresh() } }
+        .onAppear { refresh(); timer?.invalidate(); timer = Timer.commonModeTimer(interval: 2, repeats: true) { _ in refresh() } }
         .onDisappear { timer?.invalidate(); timer = nil }
     }
 
     private func refresh() {
-        states = Dictionary(uniqueKeysWithValues: Permissions.shown.map { ($0.id, $0.state()) })
+        states = Dictionary(uniqueKeysWithValues: Permissions.items.filter { $0.applies() }.map { ($0.id, $0.state()) })
     }
 
     private func row(_ p: Permissions.Item) -> some View {

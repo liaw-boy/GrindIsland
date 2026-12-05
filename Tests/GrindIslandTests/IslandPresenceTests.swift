@@ -1,17 +1,18 @@
 import AppKit
+import CoreMedia
 import XCTest
 @testable import GrindIsland
 
 final class IslandPresenceTests: XCTestCase {
-    private func active(autoHide: Bool = true, playing: Bool = false, agent: Bool = false, expanded: Bool = false,
+    private func active(autoHide: Bool = true, playing: Bool = false, attention: Bool = false, expanded: Bool = false,
                         idle: Bool = false, forced: Bool = false) -> Bool {
-        IslandPresence.shouldBeActive(autoHideWhenIdle: autoHide, playing: playing, agentAttention: agent,
+        IslandPresence.shouldBeActive(autoHideWhenIdle: autoHide, playing: playing, attention: attention,
                                       forceExpanded: expanded, forcedIdle: idle, forcedActive: forced)
     }
 
     func testHiddenWhenNothingGoingOn() { XCTAssertFalse(active()) }
     func testShownWhilePlaying() { XCTAssertTrue(active(playing: true)) }
-    func testShownWhenAgentNeedsAttention() { XCTAssertTrue(active(agent: true)) }
+    func testShownWhenSomethingNeedsAttention() { XCTAssertTrue(active(attention: true)) }
     func testAlwaysShownWhenAutoHideOff() { XCTAssertTrue(active(autoHide: false)) }
     func testExpandedFlagKeepsItShown() { XCTAssertTrue(active(expanded: true)) }
     func testForcedIdleHidesEvenWhilePlaying() { XCTAssertFalse(active(playing: true, idle: true)) }
@@ -19,18 +20,16 @@ final class IslandPresenceTests: XCTestCase {
 
     func testCollapsedIslandRanking() {
         typealias V = NotchRootView
-        XCTAssertEqual(V.rank(macNotice: true, agent: true, meeting: true, timerAlone: true), 2, "a volume/brightness change answers at once")
-        XCTAssertEqual(V.rank(macNotice: false, agent: true, meeting: true, timerAlone: true), 1, "then the agent comes back")
-        XCTAssertEqual(V.rank(macNotice: false, agent: false, meeting: true, timerAlone: true), 4)
-        XCTAssertEqual(V.rank(macNotice: false, agent: false, meeting: false, timerAlone: true), 3)
-        XCTAssertEqual(V.rank(macNotice: false, agent: false, meeting: false, timerAlone: false), 0)
+        XCTAssertEqual(V.rank(macNotice: true, meeting: true, timerAlone: true, recording: true), 2, "a volume/brightness change answers at once")
+        XCTAssertEqual(V.rank(macNotice: false, meeting: true, timerAlone: true), 4)
+        XCTAssertEqual(V.rank(macNotice: false, meeting: false, timerAlone: true), 3)
+        XCTAssertEqual(V.rank(macNotice: false, meeting: false, timerAlone: false), 0)
     }
 }
 
 final class ScreenRecorderTests: XCTestCase {
-    func testRecordingRanksBelowAgentsAboveMusic() {
-        XCTAssertEqual(NotchRootView.rank(macNotice: false, agent: false, meeting: true, timerAlone: true, recording: true), 5)
-        XCTAssertEqual(NotchRootView.rank(macNotice: false, agent: true, meeting: false, timerAlone: false, recording: true), 1)
+    func testRecordingRanksBelowMacNoticesAboveMusic() {
+        XCTAssertEqual(NotchRootView.rank(macNotice: false, meeting: true, timerAlone: true, recording: true), 5)
         XCTAssertEqual(ScreenRecorder.elapsed(65), "1:05")
         XCTAssertEqual(ScreenRecorder.elapsed(3723), "1:02:03")
         let name = ScreenRecorder.fileName(at: Date(timeIntervalSince1970: 0))
@@ -38,12 +37,46 @@ final class ScreenRecorderTests: XCTestCase {
     }
 }
 
-final class PermissionsListTests: XCTestCase {
-    func testAppSpecificPermissionsOnlyWhenInstalled() {
-        let cmux = Permissions.items.first { $0.id == "cmux" }
-        XCTAssertNotNil(cmux)
-        let installed = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.cmuxterm.app") != nil
-        XCTAssertEqual(Permissions.shown.contains { $0.id == "cmux" }, installed)
-        XCTAssertTrue(Permissions.shown.contains { $0.id == "music" }, "always listed")
+final class ScreenshotKindTests: XCTestCase {
+    func testArguments() {
+        XCTAssertEqual(ScreenRecorder.screenshotArguments(.screen, display: 2, file: "/tmp/x.png"), ["-D", "2", "/tmp/x.png"])
+        XCTAssertEqual(ScreenRecorder.screenshotArguments(.pick, display: 1, file: "/tmp/x.png"), ["-i", "/tmp/x.png"])
+    }
+}
+
+final class ScreenCaptureSizeTests: XCTestCase {
+    func testEvenPixelSizes() {
+        let s = ScreenCapture.pixelSize(points: CGSize(width: 1800, height: 1169), scale: 2)
+        XCTAssertEqual(s.width, 3600)
+        XCTAssertEqual(s.height, 2338)
+        let odd = ScreenCapture.pixelSize(points: CGSize(width: 1001, height: 501), scale: 1)
+        XCTAssertEqual(odd.width % 2, 0)
+        XCTAssertEqual(odd.height % 2, 0)
+    }
+}
+
+final class ScreenCaptureStartTests: XCTestCase {
+    func testWaitsForSoundToSettle() {
+        func t(_ s: Double) -> CMTime { CMTime(seconds: s, preferredTimescale: 600) }
+        XCTAssertFalse(ScreenCapture.readyToStart(frame: t(10.1), audioSince: t(10.0), videoSince: t(10.0)))
+        XCTAssertTrue(ScreenCapture.readyToStart(frame: t(10.31), audioSince: t(10.0), videoSince: t(10.0)))
+        XCTAssertFalse(ScreenCapture.readyToStart(frame: t(10.5), audioSince: nil, videoSince: t(10.0)), "no sound yet")
+        XCTAssertTrue(ScreenCapture.readyToStart(frame: t(11.0), audioSince: nil, videoSince: t(10.0)), "no sound at all: start anyway")
+    }
+
+    func testPauseDropsAndShifts() {
+        func t(_ s: Double) -> CMTime { CMTime(seconds: s, preferredTimescale: 600) }
+        XCTAssertTrue(ScreenCapture.keep(t(9), pausedAt: t(10), resumedAt: nil), "before the pause")
+        XCTAssertFalse(ScreenCapture.keep(t(10.5), pausedAt: t(10), resumedAt: nil), "during the pause")
+        XCTAssertFalse(ScreenCapture.keep(t(11), pausedAt: nil, resumedAt: t(12)), "captured in the pause, delivered late")
+        XCTAssertTrue(ScreenCapture.keep(t(12.1), pausedAt: nil, resumedAt: t(12)))
+
+        var timing = CMSampleTimingInfo(duration: t(0.1), presentationTimeStamp: t(12.5), decodeTimeStamp: .invalid)
+        var sample: CMSampleBuffer?
+        XCTAssertEqual(CMSampleBufferCreate(allocator: nil, dataBuffer: nil, dataReady: true, makeDataReadyCallback: nil, refcon: nil,
+                                            formatDescription: nil, sampleCount: 1, sampleTimingEntryCount: 1, sampleTimingArray: &timing,
+                                            sampleSizeEntryCount: 0, sampleSizeArray: nil, sampleBufferOut: &sample), noErr)
+        let moved = ScreenCapture.shifted(sample!, by: t(2))
+        XCTAssertEqual(moved.map { CMTimeGetSeconds($0.presentationTimeStamp) } ?? -1, 10.5, accuracy: 0.001)
     }
 }

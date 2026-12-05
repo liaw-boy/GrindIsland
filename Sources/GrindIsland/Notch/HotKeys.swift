@@ -16,7 +16,20 @@ final class HotKeys {
         ("off", "關閉", 0, 0),
     ]
 
-    private enum ID: UInt32 { case toggle = 1, close = 2, tab0 = 10 }
+    private enum ID: UInt32 { case toggle = 1, close = 2, shot = 3, text = 4, record = 5, pause = 6, tab0 = 10 }
+
+    /// Tool shortcuts (設定 › 一般 › 快捷鍵, one switch): ⌃⌥S area screenshot, ⌃⌥T copy text, ⌃⌥R start / stop recording, ⌃⌥P pause / resume it.
+    static let toolKeys: [(id: UInt32, key: UInt32, label: String)] = [
+        (3, UInt32(kVK_ANSI_S), "⌃⌥S 選取截圖"), (4, UInt32(kVK_ANSI_T), "⌃⌥T 擷取文字"), (5, UInt32(kVK_ANSI_R), "⌃⌥R 開始／停止錄影"),
+        (6, UInt32(kVK_ANSI_P), "⌃⌥P 暫停／繼續錄影"),
+    ]
+    private var toolRefs: [EventHotKeyRef] = []
+
+    func applyTools(_ on: Bool) {
+        installHandler()
+        toolRefs.forEach { UnregisterEventHotKey($0) }
+        toolRefs = on ? Self.toolKeys.compactMap { register($0.id, key: $0.key, mods: UInt32(controlKey | optionKey)) } : []
+    }
     private static let tabKeys: [UInt32] = [UInt32(kVK_ANSI_1), UInt32(kVK_ANSI_2), UInt32(kVK_ANSI_3), UInt32(kVK_ANSI_4),
                                             UInt32(kVK_ANSI_5), UInt32(kVK_ANSI_6), UInt32(kVK_ANSI_7)]
 
@@ -76,6 +89,14 @@ final class HotKeys {
         switch id {
         case ID.toggle.rawValue:
             withAnimation(.spring(response: 0.46, dampingFraction: 0.72)) { g.isExpanded.toggle() }
+        case ID.shot.rawValue:
+            ScreenRecorder.shared.screenshot(.pick)
+        case ID.text.rawValue:
+            TextGrabber.shared.grab()
+        case ID.record.rawValue:
+            if AppSettings.shared.screenRecording { ScreenRecorder.shared.toggle() }
+        case ID.pause.rawValue:
+            ScreenRecorder.shared.togglePause()   // does nothing when not recording
         case ID.close.rawValue:
             withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) { g.isExpanded = false }
         case ID.tab0.rawValue..<(ID.tab0.rawValue + UInt32(Self.tabKeys.count)):

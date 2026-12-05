@@ -4,7 +4,7 @@ import ServiceManagement
 
 struct SettingsView: View {
     enum Page: String, CaseIterable, Identifiable {
-        case general = "一般", features = "功能", lyrics = "歌詞", notices = "提示", agents = "Agent", shelf = "暫存", privacy = "隱私", permissions = "權限", about = "關於"
+        case general = "一般", features = "功能", lyrics = "歌詞", notices = "提示", shelf = "暫存", privacy = "隱私", permissions = "權限", about = "關於"
         var id: String { rawValue }
         var icon: String {
             switch self {
@@ -12,7 +12,6 @@ struct SettingsView: View {
             case .features: return "square.grid.2x2.fill"
             case .lyrics: return "music.note"
             case .notices: return "bell.badge"
-            case .agents: return "pawprint.fill"
             case .shelf: return "tray.full"
             case .privacy: return "hand.raised.fill"
             case .permissions: return "lock.shield.fill"
@@ -25,7 +24,6 @@ struct SettingsView: View {
             case .features: return .indigo
             case .lyrics: return .pink
             case .notices: return .orange
-            case .agents: return .purple
             case .shelf: return .teal
             case .privacy: return .green
             case .permissions: return .cyan
@@ -37,7 +35,7 @@ struct SettingsView: View {
     @ObservedObject private var s = AppSettings.shared
     @ObservedObject private var shelf = ShelfStore.shared
     // `--settings-page=功能` opens on that page (screenshots).
-    @State private var page: Page = CommandLine.arguments.first { $0.hasPrefix("--settings-page=") }
+    @State private var page: Page = LaunchArgs.all.first { $0.hasPrefix("--settings-page=") }
         .flatMap { Page(rawValue: String($0.dropFirst("--settings-page=".count))) } ?? .general
     @State private var cachedCount = LyricCache.shared.count()
     @State private var modelsKnown = VolumeMonitor.knownModels.count
@@ -45,7 +43,9 @@ struct SettingsView: View {
     @State private var autoUpdate = Updater.shared.automaticChecks
     // Read from the system each time the window opens, so a change made in System Settings shows here too.
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
+    @State private var axTrusted = MediaKeys.shared.trusted   // re-read every 2s: permission is granted in another app
     @ObservedObject private var clip = ClipboardHistory.shared
+    @ObservedObject private var quota = ClaudeQuota.shared
     @Namespace private var sideNS
     private typealias K = IslandStyleKit
 
@@ -128,7 +128,6 @@ struct SettingsView: View {
         case .features: features
         case .lyrics: lyrics
         case .notices: notices
-        case .agents: agents
         case .shelf: shelfPage
         case .privacy: privacy
         case .permissions: PermissionsPage()
@@ -154,7 +153,7 @@ struct SettingsView: View {
                 row("樣式") {
                     IslandSegmented(selection: $s.islandStyle, options: IslandStyle.allCases.map { ($0, $0.label) })
                 }
-                Toggle("播放音樂時，島的邊緣亮起封面的顏色", isOn: $s.edgeLight)
+                Toggle("顯示瀏海白線", isOn: $s.notchOutline)
                 row("顯示在") {
                     IslandMenu(selection: $s.targetScreenName,
                                options: [("", "自動（內建螢幕）"), (AppSettings.allScreens, "所有螢幕")]
@@ -165,8 +164,15 @@ struct SettingsView: View {
                 row("開關島") {
                     IslandMenu(selection: $s.islandHotkey, options: HotKeys.choices.map { ($0.id, $0.label) })
                 }
-                Text("島打開時：⌥1～⌥7 依順序切換分頁、Esc 收起。這幾個鍵只在島打開時使用，平常不會佔用。")
+                Text("島打開時：⌥1～⌥6 依順序切換分頁、Esc 收起。這幾個鍵只在島打開時使用，平常不會佔用。")
                     .font(.system(size: 11)).foregroundColor(K.secondary).fixedSize(horizontal: false, vertical: true)
+                Toggle(isOn: $s.toolHotkeys) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("工具快捷鍵")
+                        Text(HotKeys.toolKeys.map(\.label).joined(separator: "、") + "。隨時可用，不用先打開島；和其他 App 的快捷鍵衝突時可以關掉。")
+                            .font(.system(size: 11)).foregroundColor(K.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
             }
             card("行為") {
                 Toggle("沒有播放時自動隱藏", isOn: $s.autoHideWhenIdle)
@@ -177,7 +183,7 @@ struct SettingsView: View {
                     Button("登入項目…") { SMAppService.openSystemSettingsLoginItems() }.buttonStyle(IslandButton())
                 }
             }
-            hint("展開後的分頁：歌詞、Agents、計時、行事曆、暫存、系統。把檔案拖到瀏海會直接打開暫存。")
+            hint("展開後的分頁：歌詞、計時、控制、額度、行事曆、暫存、系統。把檔案拖到瀏海會直接打開暫存。")
         }
     }
 
@@ -204,8 +210,20 @@ struct SettingsView: View {
                 Toggle(isOn: $s.screenRecording) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("螢幕錄影")
-                        Text("「控制」分頁與狀態列選單可以開始錄影（錄滑鼠所在的螢幕）；錄影中島上顯示時間與停止鍵。影片存到截圖位置。第一次需要允許「螢幕與系統錄音」。")
+                        Text("「控制」分頁與狀態列選單可以開始錄影（錄滑鼠所在的螢幕，不會錄到島）；錄影中島上顯示時間與停止鍵。影片存到截圖位置。第一次需要允許「螢幕與系統錄音」。")
                             .font(.system(size: 11)).foregroundColor(K.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                if s.screenRecording {
+                    Toggle(isOn: $s.recordSystemAudio) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("錄電腦的聲音")
+                            Text("開始錄影時，正在播放的聲音會短暫中斷一下（macOS 開始擷取聲音時的限制），影片裡不會錄到這一下。")
+                                .font(.system(size: 11)).foregroundColor(K.secondary).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    if ScreenCapture.canRecordMicrophone {
+                        Toggle("錄麥克風（第一次會詢問麥克風權限）", isOn: $s.recordMicrophone)
                     }
                 }
                 Toggle(isOn: $s.screenshotShelf) {
@@ -253,20 +271,13 @@ struct SettingsView: View {
                             .font(.system(size: 11)).foregroundColor(K.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                Toggle(isOn: $s.usageStats) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("AI 用量統計")
-                        Text("Agents 分頁可切換到「用量」：今天與近 14 天的 Claude Code token、最常用的專案與模型。只讀本機紀錄裡的數字，不讀對話內容。")
-                            .font(.system(size: 11)).foregroundColor(K.secondary).fixedSize(horizontal: false, vertical: true)
-                    }
-                }
             }
-            hint("關掉的分頁不會出現在島上；Agent 需要你批准時，點通知仍會打開 Agents 頁。至少要留一個分頁。")
+            hint("關掉的分頁不會出現在島上。至少要留一個分頁。")
         }
     }
 
     static let pages: [(id: Int, title: String, icon: String)] = [
-        (0, "歌詞", "music.note"), (1, "Agents", "pawprint.fill"), (2, "計時", "timer"), (6, "控制", "slider.horizontal.3"),
+        (0, "歌詞", "music.note"), (2, "計時", "timer"), (6, "控制", "slider.horizontal.3"), (7, "額度", "sparkles"),
         (3, "行事曆", "calendar"), (4, "暫存", "tray.full"), (5, "系統", "gauge.with.dots.needle.50percent")]
 
     private var lyrics: some View {
@@ -304,7 +315,30 @@ struct SettingsView: View {
                 Toggle("充電、低電量、低耗電模式、過熱", isOn: $s.batteryNotices)
                 Toggle("音量、螢幕與鍵盤亮度、耳機連線", isOn: $s.volumeNotices)
                 Toggle("網路斷線與恢復、外接螢幕", isOn: $s.systemNotices)
-                Toggle("切換輸入法", isOn: $s.inputSourceNotices)
+                Toggle("麥克風、相機開始使用（使用中島上亮小點）", isOn: $s.mediaUseNotices)
+                Toggle(isOn: $s.claudeQuota) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("AI 額度（額度分頁；Claude 用到 80%、90% 時提示）")
+                        Text("讀取 UsageView 的額度檔與快取（百分比、重置時間、方案、本機花費），不讀登入資訊、不連網。")
+                            .font(.system(size: 11)).foregroundColor(K.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                if s.claudeQuota {
+                    if let r = quota.reading {
+                        Label(ClaudeQuota.statusText(r, now: Date()), systemImage: "checkmark.circle.fill")
+                            .font(.system(size: 11)).foregroundColor(K.secondary)
+                    } else {
+                        HStack(alignment: .top) {
+                            Text("需要 UsageView 提供額度：安裝後在它的設定打開「從 Claude Code 狀態列讀取額度」，用一次 Claude Code 就會出現。")
+                                .font(.system(size: 11)).foregroundColor(.orange).fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 8)
+                            Button("取得 UsageView") {
+                                if let u = URL(string: "https://github.com/liaw-boy/UsageView") { NSWorkspace.shared.open(u) }
+                            }
+                            .buttonStyle(IslandButton())
+                        }
+                    }
+                }
                 Toggle("會議即將開始（行事曆）", isOn: $s.meetingAlerts)
             }
             card("按鍵") {
@@ -315,7 +349,7 @@ struct SettingsView: View {
                             .font(.system(size: 11)).foregroundColor(K.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                if s.takeOverMediaKeys && !MediaKeys.shared.trusted {
+                if s.takeOverMediaKeys && !axTrusted {
                     HStack {
                         Text("尚未允許輔助使用，按鍵仍由系統處理").font(.system(size: 11)).foregroundColor(.orange)
                         Spacer()
@@ -326,27 +360,8 @@ struct SettingsView: View {
                     }
                 }
             }
-            hint("提示只在島上短暫出現，不發出聲音。Agent 需要你批准時一定會顯示。其他 app 的通知（訊息、郵件）macOS 不開放讀取，所以不會顯示在島上。")
-        }
-    }
-
-    private var agents: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            card("Claude Code 批准") {
-                HStack {
-                    Image(systemName: Self.hookInstalled ? "checkmark.circle.fill" : "circle.dashed")
-                        .foregroundColor(Self.hookInstalled ? K.on : K.secondary)
-                    Text(Self.hookInstalled ? "已啟用：權限請求會出現在島上，可直接按 ✓ / ✕" : "未啟用：權限請求只會出現在終端機")
-                }
-                Toggle(isOn: $s.quickApprove) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("收合時 ✓ 直接允許")
-                        Text("關閉時，收合列顯示的是 Agent 自己寫的說明，按 ✓ 會先展開讓你看真正的指令或改動。打開後直接放行（你沒看到內容）。指令太長、島上看不完整的仍會先展開。")
-                            .font(.system(size: 11)).foregroundColor(K.secondary).fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-            }
-            hint("在終端機回覆後，島上的詢問會自動消失。點「等你回覆」的通知會跳到該 Agent 的終端機分頁（cmux）。")
+            .onReceive(Timer.publish(every: 2, on: .main, in: .common).autoconnect()) { _ in axTrusted = MediaKeys.shared.trusted }
+            hint("提示只在島上短暫出現，不發出聲音。其他 app 的通知（訊息、郵件）macOS 不開放讀取，所以不會顯示在島上。")
         }
     }
 
@@ -388,7 +403,7 @@ struct SettingsView: View {
                 }
             }
             card("只讀取、不另外儲存") {
-                Text("截圖暫存區、AI 用量統計、行事曆與提醒事項、Agent 狀態、系統資訊：都是需要時才讀，不複製也不另外保存（截圖的「自動清除」打開時，舊截圖會移到垃圾桶）。會連網的只有兩處：歌詞查詢把歌名與歌手送到網易雲音樂或 LRCLIB，以及每天到 GitHub 檢查新版本；其餘資料都不會離開這台 Mac。")
+                Text("截圖暫存區、行事曆與提醒事項、系統資訊、Claude 額度（UsageView 寫在 ~/.claude 的額度檔）：都是需要時才讀，不複製也不另外保存（截圖的「自動清除」打開時，舊截圖會移到垃圾桶）。會連網的只有三處：歌詞查詢把歌名與歌手送到網易雲音樂或 LRCLIB、播放 Spotify 時從 Spotify 的圖片伺服器下載封面，以及每天到 GitHub 檢查新版本；其餘資料都不會離開這台 Mac。")
                     .font(.system(size: 12)).foregroundColor(.white.opacity(0.75)).fixedSize(horizontal: false, vertical: true)
             }
             card("權限與設定") {
@@ -437,7 +452,7 @@ struct SettingsView: View {
         let old = UserDefaults.standard.persistentDomain(forName: domain) ?? [:]
         UserDefaults.standard.setPersistentDomain(old.filter { keep.contains($0.key) }, forName: domain)
         // Quit first, then open again from a detached shell: a new copy started while this one runs would find the
-        // approval socket and the hot keys still taken. The path goes in as an argument ($0), not into the script.
+        // hot keys still taken. The path goes in as an argument ($0), not into the script.
         if Bundle.main.bundleIdentifier != nil {
             let p = Process()
             p.executableURL = URL(fileURLWithPath: "/bin/sh")
@@ -473,7 +488,7 @@ struct SettingsView: View {
                     Button("版本紀錄") { Self.openLink("https://github.com/liaw-boy/GrindIsland/releases") }.buttonStyle(IslandButton())
                 }
             }
-            hint("會連網的只有：查歌詞（把歌名與歌手送到網易雲音樂或 LRCLIB）與檢查新版本（GitHub）。其他資料都只在這台 Mac，詳見「隱私」。")
+            hint("會連網的只有：查歌詞（把歌名與歌手送到網易雲音樂或 LRCLIB）、播 Spotify 時下載封面，與檢查新版本（GitHub）。其他資料都只在這台 Mac，詳見「隱私」。")
         }
     }
 
@@ -510,13 +525,6 @@ struct SettingsView: View {
         Text(t).font(.system(size: 11)).foregroundColor(.white.opacity(0.4)).fixedSize(horizontal: false, vertical: true)
     }
 
-    /// Whether ~/.claude/settings.json runs our permission hook (read-only check).
-    static var hookInstalled: Bool {
-        let path = NSHomeDirectory() + "/.claude/settings.json"
-        guard let data = FileManager.default.contents(atPath: path), data.count < 2_000_000,
-              let text = String(data: data, encoding: .utf8) else { return false }
-        return text.contains("GrindIsland") && text.contains("--permission-hook")
-    }
 }
 
 final class SettingsWindowController {

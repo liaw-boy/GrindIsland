@@ -27,7 +27,7 @@ final class AppSettings: ObservableObject {
     /// Localized name of the display to use; empty means "automatic" (built-in notched display).
     @Published var targetScreenName: String { didSet { defaults.set(targetScreenName, forKey: "targetScreenName") } }
     @Published var islandStyle: IslandStyle { didSet { defaults.set(islandStyle.rawValue, forKey: "islandStyle") } }
-    /// Hide the island while nothing is playing (paused counts as not playing) and no agent needs attention.
+    /// Hide the island while nothing is playing (paused counts as not playing) and nothing needs attention.
     @Published var autoHideWhenIdle: Bool { didSet { defaults.set(autoHideWhenIdle, forKey: "autoHideWhenIdle") } }
     @Published var hoverToOpen: Bool { didSet { defaults.set(hoverToOpen, forKey: "hoverToOpen") } }
     /// How far (pt) outside the island the pointer still wakes it; 0 = the pointer must touch the island.
@@ -47,14 +47,15 @@ final class AppSettings: ObservableObject {
     @Published var volumeNotices: Bool { didSet { defaults.set(volumeNotices, forKey: "volumeNotices"); BrightnessMonitor.shared.apply() } }
     @Published var meetingAlerts: Bool { didSet { defaults.set(meetingAlerts, forKey: "meetingAlerts") } }
     @Published var systemNotices: Bool { didSet { defaults.set(systemNotices, forKey: "systemNotices") } }
-    @Published var inputSourceNotices: Bool { didSet { defaults.set(inputSourceNotices, forKey: "inputSourceNotices") } }
-    /// Features (設定 › 功能): token use from Claude Code's transcripts, and which expanded pages are shown.
-    @Published var usageStats: Bool { didSet { defaults.set(usageStats, forKey: "usageStats") } }
-    /// The collapsed island's ✓ allows at once (without opening the card), for requests the card shows in full.
-    @Published var quickApprove: Bool { didSet { defaults.set(quickApprove, forKey: "quickApprove") } }
+    /// A notice when an app starts using the microphone or a camera, and dots while it does.
+    @Published var mediaUseNotices: Bool { didSet { defaults.set(mediaUseNotices, forKey: "mediaUseNotices") } }
+    /// Claude's usage limits on the 系統 page and a notice at 80% / 90% (read from UsageView's local file).
+    @Published var claudeQuota: Bool { didSet { defaults.set(claudeQuota, forKey: "claudeQuota") } }
     /// Volume / brightness / keyboard-light keys handled by the island (no system on-screen indicator).
-    /// A rim in the cover's colour around the island while music plays.
-    @Published var edgeLight: Bool { didSet { defaults.set(edgeLight, forKey: "edgeLight") } }
+    /// A thin white line around the real notch (setting 外觀).
+    @Published var notchOutline: Bool { didSet { defaults.set(notchOutline, forKey: "notchOutline") } }
+    /// ⌃⌥S / ⌃⌥T / ⌃⌥R / ⌃⌥P for screenshot, copy text, recording and pausing it (`HotKeys.toolKeys`).
+    @Published var toolHotkeys: Bool { didSet { defaults.set(toolHotkeys, forKey: "toolHotkeys"); HotKeys.shared.applyTools(toolHotkeys) } }
     /// The open/close shortcut (`HotKeys.choices` id).
     @Published var islandHotkey: String {
         didSet { defaults.set(islandHotkey, forKey: "islandHotkey"); HotKeys.shared.apply(islandHotkey) }
@@ -72,6 +73,9 @@ final class AppSettings: ObservableObject {
     }
     /// Start / stop screen recording from the island (暫存 page, status menu).
     @Published var screenRecording: Bool { didSet { defaults.set(screenRecording, forKey: "screenRecording") } }
+    /// Screen recordings take the Mac's own sound / the microphone (the latter macOS 15+).
+    @Published var recordSystemAudio: Bool { didSet { defaults.set(recordSystemAudio, forKey: "recordSystemAudio") } }
+    @Published var recordMicrophone: Bool { didSet { defaults.set(recordMicrophone, forKey: "recordMicrophone") } }
     /// On battery the 系統 page shows only batteries: no CPU / memory / network sampling.
     @Published var batterySaver: Bool { didSet { defaults.set(batterySaver, forKey: "batterySaver") } }
     /// The 控制 page's sliders snap to 0 / 25 / 50 / 75 / 100 when dragged close.
@@ -107,16 +111,18 @@ final class AppSettings: ObservableObject {
             "volumeNotices": true,
             "meetingAlerts": true,
             "systemNotices": true,
-            "inputSourceNotices": false,
-            "usageStats": true,
-            "quickApprove": false,
+            "mediaUseNotices": true,
+            "toolHotkeys": true,
+            "claudeQuota": true,
             "takeOverMediaKeys": false,
             "clipboardHistory": false,
             "islandHotkey": "ctrl-opt-space",
+            "notchOutline": false,
             "screenshotShelf": false,
-            "edgeLight": true,
             "clipboardKeepHours": 24,
             "screenRecording": true,
+            "recordSystemAudio": false,   // starting the capture briefly interrupts playback (macOS): opt in
+            "recordMicrophone": false,
             "batterySaver": true,
             "sliderDetents": true,
             "screenshotKeepDays": 1,
@@ -136,22 +142,24 @@ final class AppSettings: ObservableObject {
         volumeNotices = defaults.bool(forKey: "volumeNotices")
         meetingAlerts = defaults.bool(forKey: "meetingAlerts")
         systemNotices = defaults.bool(forKey: "systemNotices")
-        inputSourceNotices = defaults.bool(forKey: "inputSourceNotices")
-        usageStats = defaults.bool(forKey: "usageStats")
-        quickApprove = defaults.bool(forKey: "quickApprove")
+        mediaUseNotices = defaults.bool(forKey: "mediaUseNotices")
+        toolHotkeys = defaults.bool(forKey: "toolHotkeys")
+        claudeQuota = defaults.bool(forKey: "claudeQuota")
         takeOverMediaKeys = defaults.bool(forKey: "takeOverMediaKeys")
         clipboardHistory = defaults.bool(forKey: "clipboardHistory")
         screenshotShelf = defaults.bool(forKey: "screenshotShelf")
-        edgeLight = defaults.bool(forKey: "edgeLight")
         screenRecording = defaults.bool(forKey: "screenRecording")
+        recordSystemAudio = defaults.bool(forKey: "recordSystemAudio")
+        recordMicrophone = defaults.bool(forKey: "recordMicrophone")
         batterySaver = defaults.bool(forKey: "batterySaver")
         sliderDetents = defaults.bool(forKey: "sliderDetents")
         clipboardKeepHours = [1, 24, 168].contains(defaults.integer(forKey: "clipboardKeepHours")) ? defaults.integer(forKey: "clipboardKeepHours") : 24
         screenshotKeepDays = [1, 3, 7].contains(defaults.integer(forKey: "screenshotKeepDays")) ? defaults.integer(forKey: "screenshotKeepDays") : 1
         screenshotTrashDays = [0, 3, 7, 30].contains(defaults.integer(forKey: "screenshotTrashDays")) ? defaults.integer(forKey: "screenshotTrashDays") : 0
         let hk = defaults.string(forKey: "islandHotkey") ?? ""
+        notchOutline = defaults.bool(forKey: "notchOutline")
         islandHotkey = HotKeys.choices.contains { $0.id == hk } ? hk : "ctrl-opt-space"
-        let hidden = Set((defaults.array(forKey: "hiddenTabs") as? [Int] ?? []).filter { (0...6).contains($0) })
+        let hidden = Set((defaults.array(forKey: "hiddenTabs") as? [Int] ?? []).filter { (0...7).contains($0) })
         hiddenTabs = hidden.count >= 7 ? [] : hidden   // never every page
     }
 

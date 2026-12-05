@@ -72,7 +72,9 @@ final class CalendarService: ObservableObject {
         guard authorized || remindersAuthorized, timer == nil else { return }
         NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: store, queue: .main) { [weak self] _ in self?.reload() }
         reload()
-        timer = Timer.commonModeTimer(interval: 30, repeats: true) { [weak self] _ in self?.reload() }
+        // The timer only keeps the countdown and meeting alerts current; the page and month reload on store changes,
+        // when the page opens, and when the day or month changes (their didSet).
+        timer = Timer.commonModeTimer(interval: 30, repeats: true) { [weak self] _ in self?.refreshUpcoming() }
     }
 
     func requestReminderAccess() {
@@ -219,6 +221,13 @@ final class CalendarService: ObservableObject {
     }
 
     func reload() {
+        refreshUpcoming()
+        loadPage()
+        loadMonth()
+    }
+
+    /// The next hours' timed events (collapsed-island countdown, meeting alerts).
+    private func refreshUpcoming() {
         now = Date()
         rollOverDay()
         let end = Calendar.current.date(byAdding: .hour, value: 18, to: now) ?? now
@@ -229,8 +238,6 @@ final class CalendarService: ObservableObject {
             .prefix(12)
             .map(Self.item)
         announceStarts()
-        loadPage()
-        loadMonth()
     }
 
     /// After midnight a page left on "today" moves to the new today (and its month), instead of staying on yesterday.
@@ -251,8 +258,8 @@ final class CalendarService: ObservableObject {
         let month = shownMonth
         guard let end = cal.date(byAdding: .month, value: 1, to: month) else { return }
         let eventDays = authorized
-            ? Set(store.events(matching: store.predicateForEvents(withStart: month, end: end, calendars: nil))
-                .filter { $0.startDate >= month }.map { cal.component(.day, from: $0.startDate) })
+            ? Self.daysCovered(store.events(matching: store.predicateForEvents(withStart: month, end: end, calendars: nil))
+                .map { ($0.startDate, $0.endDate) }, month: month, end: end, calendar: cal)
             : []
         // With reminders the dots are set once, when both are known (no flicker every reload).
         guard remindersAuthorized else { busyDays = eventDays; return }
@@ -269,6 +276,22 @@ final class CalendarService: ObservableObject {
             }
             DispatchQueue.main.async { if self?.shownMonth == month { self?.busyDays = eventDays.union(days) } }
         }
+    }
+
+    /// Days of the month (`month` ..< `end`) that events touch: every day of a multi-day event, also one that began
+    /// last month. An end at midnight (all-day events end at the next day's 00:00) does not mark that day.
+    static func daysCovered(_ spans: [(Date, Date)], month: Date, end: Date, calendar cal: Calendar) -> Set<Int> {
+        var days = Set<Int>()
+        for (start, stop) in spans {
+            let to = min(max(stop, start.addingTimeInterval(1)), end)   // a zero-length event still marks its day
+            var d = cal.startOfDay(for: max(start, month))
+            while d < to {
+                days.insert(cal.component(.day, from: d))
+                guard let next = cal.date(byAdding: .day, value: 1, to: d) else { break }
+                d = next
+            }
+        }
+        return days
     }
 
     /// The mini calendar's cells for the month starting at `month`: nil pads the first week, then 1…days.
@@ -380,7 +403,7 @@ struct CalendarPageView: View {
         }
         .padding(.horizontal, 22).padding(.top, 2).padding(.bottom, 6)
         .environment(\.colorScheme, .dark)
-        .onAppear { cal.start(); if cal.authorized { cal.reload() } }
+        .onAppear { cal.start(); if cal.authorized || cal.remindersAuthorized { cal.reload() } }
         .onDisappear { setAdding(false) }
     }
 

@@ -159,7 +159,19 @@ final class VolumeMonitor {
         return p.terminationStatus == 0 && data.count < 2_000_000 ? data : nil
     }
 
+    private var pendingRead: DispatchWorkItem?
+
+    /// Mute and volume arrive as separate events (unmute + new level, or mute + level on some devices): reading at
+    /// the first one could show a half-applied state, e.g. the old level while muted. Read once both have landed.
+    /// Not reset by later events, so dragging the Control Center slider still updates every 60ms.
     private func changed(on id: AudioObjectID) {
+        guard pendingRead == nil else { return }
+        let work = DispatchWorkItem { [weak self] in self?.pendingRead = nil; self?.show(on: id) }
+        pendingRead = work
+        queue.asyncAfter(deadline: .now() + 0.06, execute: work)
+    }
+
+    private func show(on id: AudioObjectID) {
         guard id == device, let now = read() else { return }
         if let last = lastShown, last.0 == now.0, last.1 == now.1 { return }
         lastShown = now

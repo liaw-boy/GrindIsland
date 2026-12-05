@@ -10,6 +10,7 @@ struct NowPlayingView: View {
     @ObservedObject private var settings = AppSettings.shared
     /// The island draws the cover itself while it grows into this slot (see `NotchRootView.flyingArt`).
     var hideArtwork = false
+    @State private var showOffset = false
 
     private let artworkSize: CGFloat = 120
     private let playerWidth: CGFloat = 175
@@ -29,7 +30,10 @@ struct NowPlayingView: View {
                 // the pointer: they sat over the tab bar and swallowed clicks on the right-hand tabs.
                 .allowsHitTesting(false)
                 // Added after the hit-testing cut-off, so it stays clickable.
-                .overlay(alignment: .topTrailing) { translationButton }
+                .overlay(alignment: .topTrailing) {
+                    // Side by side on the top row (the faded line above the current one), not over the current line.
+                    HStack(spacing: 4) { offsetControl; translationButton }
+                }
                 .padding(.leading, 18)
         }
         .padding(.leading, geom.contentEdge)
@@ -56,8 +60,9 @@ struct NowPlayingView: View {
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             .opacity(hideArtwork ? 0 : 1)
 
+            // Which app plays: Music's red, Spotify's green.
             RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(Color(red: 0.98, green: 0.22, blue: 0.38))
+                .fill(music.source == .spotify ? Color(red: 0.12, green: 0.73, blue: 0.33) : Color(red: 0.98, green: 0.22, blue: 0.38))
                 .frame(width: 24, height: 24)
                 .overlay(Image(systemName: "music.note").font(.system(size: 13, weight: .bold)).foregroundColor(.white))
                 .offset(x: 6, y: 0)
@@ -86,6 +91,48 @@ struct NowPlayingView: View {
         .help(lyrics.translationIsMachine ? "翻譯（這首沒有現成翻譯，由 macOS 自動翻譯）" : "翻譯")
     }
 
+    /// This song's lyric timing: the clock opens − / value / +; tapping the value sets it back to 0.
+    /// Orange while the song has its own correction.
+    private var offsetControl: some View {
+        HStack(spacing: 2) {
+            if showOffset {
+                offsetButton("minus", help: "歌詞延後 0.1 秒") { music.nudgeSongOffset(by: -LyricOffsets.step) }
+                Button(action: { music.resetSongOffset() }) {
+                    Text(String(format: "%+.1f", music.songOffset))
+                        .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                        .foregroundColor(.white.opacity(0.85))
+                        .frame(width: 30, height: 22)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("這首歌的歌詞時間（+ 提早、− 延後），點一下歸零")
+                offsetButton("plus", help: "歌詞提早 0.1 秒") { music.nudgeSongOffset(by: LyricOffsets.step) }
+            }
+            Button(action: { withAnimation(.easeOut(duration: 0.15)) { showOffset.toggle() } }) {
+                Image(systemName: "timer")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundColor(music.songOffset != 0 ? .orange : Color.white.opacity(showOffset ? 0.85 : 0.45))
+                    .frame(width: 22, height: 18)
+                    .background(Color.white.opacity(showOffset ? 0.16 : 0.08))
+                    .cornerRadius(4)
+                    .frame(width: 22, height: 22)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("調整這首歌的歌詞時間（只影響這首，會記住）")
+        }
+        .background(showOffset ? RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.85)) : nil)
+    }
+
+    private func offsetButton(_ icon: String, help: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.system(size: 9, weight: .bold)).foregroundColor(.white.opacity(0.85))
+                .frame(width: 20, height: 22).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+    }
+
     // MARK: - Player
 
     private var playerColumn: some View {
@@ -102,6 +149,7 @@ struct NowPlayingView: View {
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)
+                if music.canFavorite {
                 Button(action: { music.toggleFavorite() }) {
                     Image(systemName: music.isFavorited ? "heart.fill" : "heart")
                         .font(.system(size: 14))
@@ -110,6 +158,7 @@ struct NowPlayingView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                }
             }
             .frame(height: 40, alignment: .top)
 
@@ -161,6 +210,7 @@ struct NowPlayingView: View {
                 .contentShape(Rectangle())
                 .gesture(
                     DragGesture(minimumDistance: 0).onChanged { value in
+                        guard music.currentTrack.duration > 0 else { return }   // unknown length: a tap must not restart the song
                         let f = min(max(value.location.x / geo.size.width, 0), 1)
                         music.seek(to: music.currentTrack.duration * Double(f))
                     }

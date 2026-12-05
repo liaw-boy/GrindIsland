@@ -37,6 +37,12 @@ final class ShelfStore: ObservableObject {
         save()
     }
 
+    /// Re-applies the one-day limit (the app can stay open for days without a new drop).
+    func prune(now: Date = Date()) {
+        let kept = Self.pruned(items, now: now)
+        if kept != items { items = kept; save() }
+    }
+
     func remove(_ item: Item) { items.removeAll { $0 == item }; save() }
     func clear() { items = []; save() }
 
@@ -134,17 +140,18 @@ struct ShelfView: View {
                         }
                         .padding(.horizontal, 22).padding(.vertical, 10)
                     }
-                    // Inside the dashed frame, centred top to bottom with even gaps.
-                    VStack(spacing: 6) {
-                        sideButton("airdrop", image: nil, systemPrivate: true, "AirDrop 全部") { shelf.airDrop(shelf.items) }
-                        if Taildrop.cli != nil { taildropMenu(shelf.items) }
-                        sideButton("trash", image: nil, "清空") { withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { shelf.clear() } }
+                    // A column inside the dashed frame with air above and below; with the 截圖 / 剪貼簿 switch under the
+                    // page there is less height, so the buttons get a little smaller rather than touch the frame.
+                    ViewThatFits(in: .vertical) {
+                        VStack(spacing: 6) { sideButtons(small: false) }.padding(.vertical, 14)
+                        VStack(spacing: 4) { sideButtons(small: true) }.padding(.vertical, 6)
                     }
                     .padding(.trailing, 26)
                 }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onAppear { shelf.prune() }
         .background(
             RoundedRectangle(cornerRadius: 14).strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
                 .foregroundColor(.white.opacity(targeted ? 0.6 : 0.12))
@@ -205,12 +212,12 @@ struct ShelfView: View {
         .help(item.path)
     }
 
-    private func taildropMenu(_ items: [ShelfStore.Item]) -> some View {
+    private func taildropMenu(_ items: [ShelfStore.Item], small: Bool = false) -> some View {
         Menu {
             if tailTargets.isEmpty { Text("沒有可傳送的裝置（Tailscale 未連線？）") }
             ForEach(tailTargets) { t in Button("傳送全部到 \(t.name)") { sendTail(items, t) } }
         } label: {
-            buttonFace("point.3.connected.trianglepath.dotted", image: Self.tailscaleIcon)
+            buttonFace("point.3.connected.trianglepath.dotted", image: Self.tailscaleIcon, small: small)
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
         .fixedSize()
@@ -234,15 +241,21 @@ struct ShelfView: View {
         }
     }
 
-    private func sideButton(_ icon: String, image: NSImage?, systemPrivate: Bool = false, _ label: String,
+    @ViewBuilder private func sideButtons(small: Bool) -> some View {
+        sideButton("airdrop", image: nil, systemPrivate: true, small: small, "AirDrop 全部") { shelf.airDrop(shelf.items) }
+        if Taildrop.cli != nil { taildropMenu(shelf.items, small: small) }
+        sideButton("trash", image: nil, small: small, "清空") { withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { shelf.clear() } }
+    }
+
+    private func sideButton(_ icon: String, image: NSImage?, systemPrivate: Bool = false, small: Bool = false, _ label: String,
                             _ action: @escaping () -> Void) -> some View {
-        Button(action: action) { buttonFace(icon, image: image, systemPrivate: systemPrivate) }
+        Button(action: action) { buttonFace(icon, image: image, systemPrivate: systemPrivate, small: small) }
             .buttonStyle(.plain)
             .help(label)
     }
 
     /// A white glyph, like the trash button: an SF Symbol, or a template image (Tailscale's dots).
-    private func buttonFace(_ icon: String, image: NSImage?, systemPrivate: Bool = false) -> some View {
+    private func buttonFace(_ icon: String, image: NSImage?, systemPrivate: Bool = false, small: Bool = false) -> some View {
         Group {
             if systemPrivate {
                 // The system's own glyph (as in Control Center) that is not in the public symbol set, e.g. AirDrop.
@@ -255,7 +268,8 @@ struct ShelfView: View {
                 Image(systemName: icon).font(.system(size: 12, weight: .semibold)).foregroundColor(.white)
             }
         }
-        .frame(width: 26, height: 26).background(Circle().fill(Color.white.opacity(0.12))).contentShape(Circle())
+        .scaleEffect(small ? 0.85 : 1)
+        .frame(width: small ? 22 : 26, height: small ? 22 : 26).background(Circle().fill(Color.white.opacity(0.12))).contentShape(Circle())
     }
 
     /// Tailscale's dots in white, taken at run time from the installed app's icon (nothing of theirs is bundled).
@@ -298,9 +312,23 @@ struct ShelfView: View {
 /// switched at the bottom.
 struct ShelfPage: View {
     @ObservedObject private var settings = AppSettings.shared
-    @State private var side = CommandLine.arguments.contains("--test-clipboard") ? 1 : 2   // screenshots first when turned on
+    @EnvironmentObject private var geom: NotchGeometry   // this display's island
+    @State private var side = LaunchArgs.all.contains("--test-clipboard") ? 1 : 2   // screenshots first when turned on
 
     var body: some View {
+        content
+            // A file dragged to the island opens on 檔案, whether the page was already showing or not.
+            .onAppear(perform: takeFileDrag)
+            .onChange(of: geom.wantsShelfFiles) { _, _ in takeFileDrag() }
+    }
+
+    private func takeFileDrag() {
+        guard geom.wantsShelfFiles else { return }
+        side = 0
+        geom.wantsShelfFiles = false
+    }
+
+    @ViewBuilder private var content: some View {
         let options: [(value: Int, label: String)] = [(0, "檔案")]
             + (settings.clipboardHistory ? [(1, "剪貼簿")] : []) + (settings.screenshotShelf ? [(2, "截圖")] : [])
         let shown = options.contains { $0.value == side } ? side : (settings.screenshotShelf ? 2 : 0)
@@ -325,3 +353,4 @@ struct ShelfPage: View {
         }
     }
 }
+

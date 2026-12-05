@@ -35,7 +35,7 @@ final class ScreenshotShelf: ObservableObject {
         cleanTimer?.invalidate(); cleanTimer = nil
         query?.stop(); query = nil
         NotificationCenter.default.removeObserver(self)
-        guard enabled else { shots = []; thumbs = [:]; known = []; return }
+        guard enabled else { cleanQuery?.stop(); cleanQuery = nil; shots = []; thumbs = [:]; known = []; return }
         started = Date()
         let q = NSMetadataQuery()
         q.predicate = NSPredicate(format: "kMDItemIsScreenCapture == 1 AND kMDItemContentCreationDate >= %@",
@@ -67,7 +67,9 @@ final class ScreenshotShelf: ObservableObject {
         token = NotificationCenter.default.addObserver(forName: .NSMetadataQueryDidFinishGathering, object: q, queue: .main) { [weak self] _ in
             q.stop()
             if let t = token { NotificationCenter.default.removeObserver(t) }
-            self?.cleanQuery = nil
+            // Turned off (or restarted) while Spotlight was gathering: this query no longer counts.
+            guard let self = self, self.cleanQuery === q, AppSettings.shared.screenshotShelf else { return }
+            self.cleanQuery = nil
             let folder = Self.folder.standardizedFileURL.path
             let found: [(url: URL, created: Date, lastUsed: Date?)] = q.results.compactMap { r in
                 guard let item = r as? NSMetadataItem, let path = item.value(forAttribute: NSMetadataItemPathKey) as? String else { return nil }
@@ -91,10 +93,10 @@ final class ScreenshotShelf: ObservableObject {
         q.start()
     }
 
-    /// Names macOS (and this app) give its own captures; a screenshot someone sent you keeps its own name and is
-    /// never cleaned up.
+    /// Names macOS gives its own screenshots; a screenshot someone sent you keeps its own name and is never cleaned
+    /// up. Screen recordings are not cleaned either: the setting promises screenshots only.
     static func ownName(_ name: String) -> Bool {
-        ["截圖 ", "截屏", "螢幕截圖", "螢幕快照", "螢幕錄影 ", "Screenshot ", "Screen Shot ", "Screen Recording "].contains { name.hasPrefix($0) }
+        ["截圖 ", "截屏", "螢幕截圖", "螢幕快照", "Screenshot ", "Screen Shot "].contains { name.hasPrefix($0) }
     }
 
     /// The screenshots not used (opened, else taken) within `days`.

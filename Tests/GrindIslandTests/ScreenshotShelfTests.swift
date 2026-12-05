@@ -18,7 +18,8 @@ final class ScreenshotNameTests: XCTestCase {
     func testOnlyCapturesNamedLikeMacOSOnesAreCleaned() {
         XCTAssertTrue(ScreenshotShelf.ownName("截圖 2026-11-01 20.52.14.png"))
         XCTAssertTrue(ScreenshotShelf.ownName("Screenshot 2026-11-01 at 20.52.14.png"))
-        XCTAssertTrue(ScreenshotShelf.ownName("螢幕錄影 2026-11-02 10.06.34.mov"))
+        XCTAssertFalse(ScreenshotShelf.ownName("螢幕錄影 2026-11-02 10.06.34.mov"), "recordings are never cleaned")
+        XCTAssertFalse(ScreenshotShelf.ownName("Screen Recording 2026-11-02 at 10.06.34.mov"))
         XCTAssertFalse(ScreenshotShelf.ownName("from-a-friend.png"), "someone else's screenshot keeps its own name")
     }
 }

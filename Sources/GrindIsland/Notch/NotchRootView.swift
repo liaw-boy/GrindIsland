@@ -6,7 +6,6 @@ public struct NotchRootView: View {
     @EnvironmentObject private var geom: NotchGeometry   // this display's island
     @ObservedObject private var musicTracker = MusicTracker.shared
     @ObservedObject private var lyricService = LyricService.shared
-    @ObservedObject private var monitor = AgentMonitor.shared
     @ObservedObject private var settings = AppSettings.shared
     @ObservedObject private var presence = IslandPresence.shared
     @ObservedObject private var notices = NoticeCenter.shared
@@ -14,21 +13,23 @@ public struct NotchRootView: View {
     @ObservedObject private var recorder = ScreenRecorder.shared
     @ObservedObject private var calendar = CalendarService.shared
 
-    @State private var selectedTab: Int = NotchGeometry.launchTab // 0: Dynamic Lyrics, 1: Pixel Office, 2: Agent List
+    @State private var selectedTab: Int = NotchGeometry.launchTab
     @State private var hoverOpenTimer: Timer?
     @State private var songBanner = false
     @State private var bounce = false
     @Namespace private var tabNS
     /// Direction of the last tab change: the new page slides in from the side of the tab you picked.
     @State private var tabForward = true
+    /// The 額度 page's side (0 額度, 1 用量, 2 時段), kept here so a swipe runs through tabs and sides as one row.
+    @State private var quotaSide = LaunchArgs.all.contains("--test-hours") ? 2 : LaunchArgs.all.contains("--test-usage") ? 1 : 0
     /// The pages in the order they are shown (the first `leftTabs` left of the notch). ⌥1… follow this order.
-    static let tabs: [(id: Int, title: String, icon: String)] = [(0, "歌詞", "music.note"), (1, "Agents", "pawprint.fill"), (2, "計時", "timer"), (6, "控制", "slider.horizontal.3"), (3, "行事曆", "calendar"), (4, "暫存", "tray.full"), (5, "系統", "gauge.with.dots.needle.50percent")]
+    static let tabs: [(id: Int, title: String, icon: String)] = [(0, "歌詞", "music.note"), (2, "計時", "timer"), (6, "控制", "slider.horizontal.3"), (7, "額度", "sparkles"), (3, "行事曆", "calendar"), (4, "暫存", "tray.full"), (5, "系統", "gauge.with.dots.needle.50percent")]
 
     public init() {}
 
     public var body: some View {
         let compactW: CGFloat = noticeKind != 0 ? max(340, geom.compactWidth) : geom.compactWidth
-        // Nothing playing and no agent needing attention ("idle"): no island content at all. When the pointer comes
+        // Nothing playing and nothing needing attention ("idle"): no island content at all. When the pointer comes
         // near the notch only a rim swells out around it (no music view); a click then opens the island.
         let idle = !presence.isActive && !geom.isExpanded
         let peeking = idle && geom.pointerNear
@@ -51,25 +52,13 @@ public struct NotchRootView: View {
             ZStack(alignment: .top) {
                 IslandOutline(notched: geom.notchStyle, flatTop: false, cornerRadius: radius)
                 .fill(Color.black)
-                // The hardware notch casts no shadow; the floating capsule gets a soft one, the "needs approval" alert glows.
+                // The hardware notch casts no shadow; the floating capsule gets a soft one.
                 .shadow(
-                    color: monitor.visibleAlert != nil ? Color.orange.opacity(0.35)
-                        : (geom.integrated ? .clear : Color.black.opacity(0.35)),
+                    color: geom.integrated ? .clear : Color.black.opacity(0.35),
                     radius: geom.integrated ? 6 : 8,
                     x: 0,
                     y: geom.integrated ? 1 : 2
                 )
-
-                // Edge light: a thin rim in the cover's colour that breathes while music plays (setting 外觀).
-                // Not over notices, so it never competes with them.
-                if settings.edgeLight && musicTracker.isPlaying && !idle && noticeKind == 0 && monitor.visibleAlert == nil {
-                    IslandOutline(notched: geom.notchStyle, flatTop: false, cornerRadius: radius)
-                        .stroke(musicTracker.artworkTint, lineWidth: 1.4)
-                        .shadow(color: musicTracker.artworkTint.opacity(0.7), radius: 7)
-                        .opacity(0.6)   // steady: a breathing rim redrew the whole island every frame
-                        .allowsHitTesting(false)
-                        .transition(.opacity)
-                }
 
                 // Content Layer
                 ZStack(alignment: .top) {
@@ -95,7 +84,7 @@ public struct NotchRootView: View {
                     }
                 }
                 .frame(width: currentW, height: currentH, alignment: .top)
-                // Music ↔ agent notice: the wing items swap with a scale-blur crossfade on one spring.
+                // Music ↔ notice: the wing items swap with a scale-blur crossfade on one spring.
                 .animation(.spring(response: 0.42, dampingFraction: 0.82), value: noticeKind)
                 .clipShape(IslandOutline(notched: geom.notchStyle, flatTop: false, cornerRadius: radius))
             }
@@ -111,14 +100,12 @@ public struct NotchRootView: View {
             .animation(.spring(response: 0.45, dampingFraction: 0.8), value: visible)
             .onHover { isHovered in
             if isHovered {
-                // Not while a session waits: expanding would hide the ✕/✓ (or jump) button the pointer is heading for.
-                if !geom.isExpanded && settings.hoverToOpen && monitor.noticeSession?.state != .waitingApproval {
+                // Not while recording: the pause / stop buttons on the wings must be reachable without the island opening.
+                if !geom.isExpanded && settings.hoverToOpen && !recorder.recording {
                     hoverOpenTimer?.invalidate()
                     hoverOpenTimer = Timer.commonModeTimer(interval: 0.3, repeats: false) { _ in
                         DispatchQueue.main.async {
-                            guard monitor.noticeSession?.state != .waitingApproval else { return }   // a request arrived during the 0.3s wait
                             withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
-                                if monitor.noticeSession != nil { selectedTab = 1 }   // same as a click: a notice opens on the Agents page
                                 NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
                                 geom.isExpanded = true
                             }
@@ -132,15 +119,23 @@ public struct NotchRootView: View {
         }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        // ONE animation drives every change of the island (open, close, swell, peek, going idle, an agent alert
+        // ONE animation drives every change of the island (open, close, swell, peek, going idle, a notice
         // appearing, the lyric size changing the height...): whatever changes the state or the target size is animated,
         // so no situation can make the island jump. It lives on the ROOT, outside the centering frame above, so the
         // size and the centered position animate together (inside, one edge would jump first).
         .overlay(alignment: .top) {
             // `--draw-notch`: screenshots do not capture the hardware notch, so draw a stand-in to judge how the island joins it.
-            if CommandLine.arguments.contains("--draw-notch") && geom.hasNotch {
+            if LaunchArgs.all.contains("--draw-notch") && geom.hasNotch {
                 UnevenRoundedRectangle(bottomLeadingRadius: 8, bottomTrailingRadius: 8)
                     .fill(Color.black)
+                    .frame(width: geom.realNotchSize.width, height: geom.realNotchSize.height)
+                    .offset(x: geom.realNotchDX)
+                    .allowsHitTesting(false)
+            }
+            // Setting 外觀 › 瀏海白線: a 1pt white line around the real notch.
+            if settings.notchOutline && geom.hasNotch {
+                UnevenRoundedRectangle(bottomLeadingRadius: 8, bottomTrailingRadius: 8)
+                    .stroke(Color.white, lineWidth: 1)
                     .frame(width: geom.realNotchSize.width, height: geom.realNotchSize.height)
                     .offset(x: geom.realNotchDX)
                     .allowsHitTesting(false)
@@ -160,20 +155,25 @@ public struct NotchRootView: View {
             geom.wideBar = kind != 0
             if kind != 0 && !geom.isExpanded { pop() }
         }
-        // An agent starting to need you cuts short a passive Mac notice, but not the volume/brightness being changed.
-        .onChange(of: monitor.noticeSession?.id) { _, id in
-            if id != nil, let n = notices.current, n.meter == nil { NoticeCenter.shared.dismiss() }
-        }
         // A page turned off in settings while open: go to the first page still shown.
         .onChange(of: settings.hiddenTabs) { _, hidden in
             if hidden.contains(selectedTab), let first = Self.tabs.first(where: { !hidden.contains($0.id) }) { switchTab(first.id) }
         }
-        // Review mode ends when the request is answered (here or in the terminal), the island closes, or a tab is picked.
-        .onChange(of: monitor.pendingApprovals.map(\.id)) { _, ids in
-            if let r = geom.reviewingApproval, !ids.contains(r) { withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) { geom.reviewingApproval = nil } }
+        // Two-finger swipe on this open island (posted by NotchPanel): left = next, right = previous, through the
+        // tabs shown and the 額度 page's sides in between, round from the last tab to the first.
+        .onReceive(NotificationCenter.default.publisher(for: .islandSwipe)) { note in
+            guard (note.object as AnyObject?) === geom, let next = note.userInfo?["next"] as? Bool,
+                  let to = IslandPaging.target(order: Self.tabs.map(\.id).filter { !settings.hiddenTabs.contains($0) },
+                                               tab: selectedTab, side: quotaSide, pagedTab: 7, sides: QuotaPageView.sides, next: next)
+            else { return }
+            if to.tab == selectedTab {
+                withAnimation(QuotaPageView.flip) { quotaSide = to.side }
+            } else {
+                if to.tab == 7 { quotaSide = to.side }   // the page appears already on the side it is entered from
+                switchTab(to.tab, forward: next)
+            }
+            NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
         }
-        .onChange(of: geom.isExpanded) { _, open in if !open { geom.reviewingApproval = nil } }
-        .onChange(of: selectedTab) { _, _ in geom.reviewingApproval = nil }
         .onChange(of: geom.requestedTab) { _, tab in
             guard let tab = tab else { return }
             geom.requestedTab = nil
@@ -185,12 +185,8 @@ public struct NotchRootView: View {
     /// What the collapsed island shows, most important first:
     /// 1. A Mac notice (volume, brightness, charging, AirPods…): it lasts seconds, and what you just adjusted must
     ///    answer at once, so it goes over everything.
-    /// 2. An agent notice: it stays until handled, so it simply comes back when the Mac notice ends. An agent that
-    ///    starts needing you cuts short a passive Mac notice (not the volume or brightness you are changing).
-    /// 3. A meeting about to start, 4. music, 5. the focus timer.
+    /// 2. A screen recording, 3. a meeting about to start, 4. music, 5. the focus timer.
     private var sysNotice: IslandNotice? { notices.current }
-    /// The agent notice, when no Mac notice is over it.
-    private var agentNotice: LocalAgentSession? { sysNotice == nil ? monitor.noticeSession : nil }
     /// The focus timer owns the collapsed bar when it runs and no music plays (with music it sits in the right wing).
     private var timerBar: Bool { noticeKind == 3 }
     /// A meeting about to start: over the music only in its last 2 minutes, otherwise when nothing plays.
@@ -198,33 +194,32 @@ public struct NotchRootView: View {
         guard let m = calendar.upcoming else { return nil }
         return !musicTracker.isPlaying || m.start.timeIntervalSince(calendar.now) <= 120 ? m : nil
     }
-    /// What the collapsed island is showing: 0 music, 1 an agent notice, 2 a Mac notice, 3 the focus timer,
-    /// 4 a meeting about to start, 5 a screen recording. Ranked as described at `sysNotice` (a recording right after
-    /// the agent: its stop button must stay at hand).
+    /// What the collapsed island is showing: 0 music, 2 a Mac notice, 3 the focus timer, 4 a meeting about to start,
+    /// 5 a screen recording. Ranked as described at `sysNotice` (a recording right after the Mac notice: its stop
+    /// button must stay at hand).
     private var noticeKind: Int {
-        Self.rank(macNotice: notices.current != nil, agent: monitor.noticeSession != nil, meeting: meeting != nil,
+        Self.rank(macNotice: notices.current != nil, meeting: meeting != nil,
                   timerAlone: focus.clock.isActive && !musicTracker.isPlaying, recording: recorder.recording)
     }
 
-    static func rank(macNotice: Bool, agent: Bool, meeting: Bool, timerAlone: Bool, recording: Bool = false) -> Int {
-        macNotice ? 2 : agent ? 1 : recording ? 5 : meeting ? 4 : timerAlone ? 3 : 0
+    static func rank(macNotice: Bool, meeting: Bool, timerAlone: Bool, recording: Bool = false) -> Int {
+        macNotice ? 2 : recording ? 5 : meeting ? 4 : timerAlone ? 3 : 0
     }
 
-    /// Recording: a red dot that breathes; the right wing stops it.
+    /// Recording: the left wing pauses / resumes, the right wing stops (both right on the collapsed island).
     private var recordingIcon: some View {
-        Image(systemName: "record.circle.fill").font(.system(size: 22, weight: .semibold)).foregroundColor(.red)
-            .symbolEffect(.pulse, options: .repeating)
+        RecordControl(kind: recorder.paused ? .resume : .pause) { recorder.togglePause() }
             .frame(width: 36, alignment: .center)
     }
 
     private var recordingStop: some View {
-        approvalButton("stop.fill", Color.red, "停止錄影") { recorder.stop() }
+        RecordControl(kind: .stop, live: !recorder.paused) { recorder.stop() }
     }
 
     /// Identity of the compact lyric row: it changes (and so slides) with the lyric line, but not while a notification
     /// is showing, or the notice text would scroll every time the lyric moves on.
     private var lyricRowID: Int {
-        songBanner ? -1 : sysNotice != nil ? -5 : agentNotice != nil ? -3 : noticeKind == 5 ? -8 : noticeKind == 4 ? -7 : timerBar ? -6 : lyricService.isIntro ? -2 : lyricService.isInterlude ? -4 : lyricService.compactLineIndex
+        songBanner ? -1 : sysNotice != nil ? -5 : noticeKind == 5 ? -8 : noticeKind == 4 ? -7 : timerBar ? -6 : lyricService.isIntro ? -2 : lyricService.isInterlude ? -4 : lyricService.compactLineIndex
     }
 
     private func compactNotchBar(width: CGFloat, swell: Bool) -> some View {
@@ -239,6 +234,8 @@ public struct NotchRootView: View {
         // swell.height taller (its centre moves down by half): move the content by exactly that so it stays centred.
         let swellX = swell ? geom.swellSize.width / 4 : 0
         let swellY = swell ? geom.swellSize.height / 2 : 0
+        // The notch shape's concave shoulders take 6pt off each outer end: centre the wing items on what is drawn.
+        let shoulderX: CGFloat = geom.notchStyle ? 3 : 0
         let tint: Color = musicTracker.artworkTint
 
         return VStack(spacing: 0) {
@@ -247,11 +244,7 @@ public struct NotchRootView: View {
                 // A ZStack, not an HStack with spacers: while one item swaps for another both exist for a moment,
                 // and side by side they pushed each other off centre. Overlapping, each stays at the wing's centre.
                 ZStack {
-                    if let n = agentNotice {
-                        CatAvatar(state: n.state, look: noticeLook(n))
-                            .frame(width: 30, height: 30)
-                            .transition(.wingSwap)
-                    } else if let sn = sysNotice {
+                    if let sn = sysNotice {
                         noticeIcon(sn).transition(.wingSwap)
                     } else if noticeKind == 5 {
                         recordingIcon.transition(.wingSwap)
@@ -275,17 +268,14 @@ public struct NotchRootView: View {
                     }
                 }
                 .frame(width: wing, height: geom.notchHeight)
-                .offset(x: -swellX, y: (geom.compactHeight - geom.notchHeight) / 2 + swellY)   // centred on the whole capsule, not just the notch band
+                .offset(x: shoulderX - swellX, y: (geom.compactHeight - geom.notchHeight) / 2 + swellY)   // centred on the whole capsule, not just the notch band
                 .animation(wingSpring, value: swell)
 
                 Spacer()
                     .frame(width: geom.notchWidth, height: geom.notchHeight)
 
                 ZStack {   // overlapping, like the left wing
-                    if let n = agentNotice {
-                        // Two buttons fill most of the wing: keep them clear of the island's rounded end.
-                        noticeBadge(n).padding(.trailing, 8).transition(.wingSwap)
-                    } else if let sn = sysNotice {
+                    if let sn = sysNotice {
                         noticeTrailing(sn).transition(.wingSwap)
                     } else if noticeKind == 5 {
                         recordingStop.padding(.trailing, 8).transition(.wingSwap)
@@ -302,7 +292,9 @@ public struct NotchRootView: View {
                     }
                 }
                 .frame(width: wing, height: geom.notchHeight)
-                .offset(x: swellX, y: (geom.compactHeight - geom.notchHeight) / 2 + swellY)
+                // Microphone / camera in use: dots at the wing's outer top corner, clear of what the wing shows.
+                .overlay(alignment: .topTrailing) { MediaUseDots().padding(.top, 5).padding(.trailing, 6 + shoulderX) }
+                .offset(x: swellX - shoulderX, y: (geom.compactHeight - geom.notchHeight) / 2 + swellY)
                 .animation(wingSpring.delay(0.015), value: swell)
             }
             .frame(width: width, height: geom.notchHeight)
@@ -337,10 +329,7 @@ public struct NotchRootView: View {
         let lyricWidth = width - 2 * side
         return HStack(spacing: 0) {
             ZStack {
-                if let n = agentNotice {
-                    CatAvatar(state: n.state, look: noticeLook(n)).frame(width: 28, height: 28)
-                        .transition(.wingSwap)
-                } else if let sn = sysNotice {
+                if let sn = sysNotice {
                     noticeIcon(sn).transition(.wingSwap)
                 } else if noticeKind == 5 {
                     recordingIcon.transition(.wingSwap)
@@ -376,9 +365,7 @@ public struct NotchRootView: View {
             .clipped()
 
             ZStack {
-                if let n = agentNotice {
-                    noticeBadge(n).transition(.wingSwap)
-                } else if let sn = sysNotice {
+                if let sn = sysNotice {
                     noticeTrailing(sn).transition(.wingSwap)
                 } else if noticeKind == 5 {
                     recordingStop.transition(.wingSwap)
@@ -484,53 +471,27 @@ public struct NotchRootView: View {
     private func tabButtons(_ list: ArraySlice<(id: Int, title: String, icon: String)>) -> some View {
         ForEach(list, id: \.id) { t in
             TabButton(title: t.title, icon: t.icon, isSelected: selectedTab == t.id, namespace: tabNS,
-                      badgeCount: t.id == 1 && monitor.visibleAlert != nil ? 1 : nil) { switchTab(t.id) }
+                      badgeCount: nil) {
+                // A tap opens 額度 on its first side, as before; only a swipe from the right enters on the last one.
+                if t.id == 7 && t.id != selectedTab { quotaSide = 0 }
+                switchTab(t.id)
+            }
         }
     }
 
-    private func switchTab(_ id: Int) {
+    /// `forward`: the slide direction when the caller knows it (a swipe wrapping from the last tab to the first still
+    /// moves forward); otherwise it follows the bar.
+    private func switchTab(_ id: Int, forward: Bool? = nil) {
         guard id != selectedTab else { return }
-        tabForward = id > selectedTab
+        // Display order, not ids (控制 6 sits before 額度 7, 行事曆 3 after it): the page slides the way the bar reads.
+        let at = { (tab: Int) in Self.tabs.firstIndex(where: { $0.id == tab }) ?? 0 }
+        tabForward = forward ?? (at(id) > at(selectedTab))
         DispatchQueue.main.async {   // after `tabForward` is rendered, so the old page leaves in the right direction
             withAnimation(.spring(response: 0.38, dampingFraction: 0.84)) { selectedTab = id }
         }
     }
 
-    /// The cat of the session a notification is about (same look as its card).
-    private func noticeLook(_ n: LocalAgentSession) -> CatLook {
-        CatLook.assign(monitor.sessions.map { (id: $0.id, seed: $0.cwd.isEmpty ? $0.name : $0.cwd) })[n.id] ?? CatLook.all[0]
-    }
-
-    /// Right wing of a notification: ✕ / ✓ while a permission request waits for you, an orange dot for a plain
-    /// "waiting" state, a green check when done.
-    @ViewBuilder
-    private func noticeBadge(_ n: LocalAgentSession) -> some View {
-        if let p = monitor.pendingApproval(for: n) {
-            HStack(spacing: 4) {
-                approvalButton("xmark", Color(red: 0.95, green: 0.35, blue: 0.35), "拒絕") { monitor.resolve(p, .deny) }
-                if p.request.complete && (p.request.summaryIsInput || settings.quickApprove) {
-                    approvalButton("checkmark", Color(red: 0.3, green: 0.8, blue: 0.45), "允許") { monitor.resolve(p, .allow) }
-                } else {
-                    // The line shows a description, not the command: ✓ opens the card with the real command first.
-                    approvalButton("checkmark", Color(red: 0.3, green: 0.8, blue: 0.45), "看完整內容再允許") {
-                        // Open a taller island showing the whole request, with the buttons under it.
-                        geom.reviewingApproval = p.id
-                        withAnimation(.spring(response: 0.46, dampingFraction: 0.78)) { geom.isExpanded = true }
-                    }
-                }
-            }
-        } else if n.state == .waitingApproval {
-            // Waiting, but the request never reached our hook (timed out, or a question only the terminal can
-            // answer): offer a jump to the session instead of buttons that could not work.
-            approvalButton("arrow.up.forward", .orange, "前往終端機回覆") { monitor.focusHost(of: n) }
-        } else {
-            Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: 13))
-                .foregroundColor(Color(red: 0.4, green: 0.87, blue: 0.6))
-        }
-    }
-
-    private func approvalButton(_ icon: String, _ color: Color, _ label: String, _ action: @escaping () -> Void) -> some View {
+    private func wingButton(_ icon: String, _ color: Color, _ label: String, _ action: @escaping () -> Void) -> some View {
         // A tap gesture, not a Button: a Button's click also reached the island's own tap and expanded it;
         // a child's tap gesture wins over the parent's, so the click stays here.
         let tap = {
@@ -554,7 +515,7 @@ public struct NotchRootView: View {
     /// closing shrinks it back) on the island's own spring, instead of one image fading out while another fades in.
     private var artFlies: Bool {
         geom.integrated && musicTracker.currentArtwork != nil && (presence.isActive || geom.isExpanded)
-            && (geom.isExpanded ? selectedTab == 0 && geom.reviewingApproval == nil : noticeKind == 0)
+            && (geom.isExpanded ? selectedTab == 0 : noticeKind == 0)
     }
 
     @ViewBuilder
@@ -568,7 +529,7 @@ public struct NotchRootView: View {
             // now-playing page's artwork slot (top bar, 8pt padding, `contentEdge` inset).
             let wing = (compactW - geom.notchWidth) / 2
             let cx = open ? -geom.expandedWidth / 2 + geom.contentEdge + 60
-                : -compactW / 2 + wing / 2 - (grow ? geom.swellSize.width / 4 : 0)
+                : -compactW / 2 + wing / 2 + (geom.notchStyle ? 3 : 0) - (grow ? geom.swellSize.width / 4 : 0)   // + shoulder, as in the bar
             let cy = open ? geom.topBarHeight + 8 + 60
                 : geom.compactHeight / 2 + (grow ? geom.swellSize.height / 2 : 0)
             Image(nsImage: img)
@@ -582,18 +543,12 @@ public struct NotchRootView: View {
         }
     }
 
-    /// Click on the collapsed island: expand it (straight to the Agents page when an agent needs approval).
+    /// Click on the collapsed island: expand it.
     private func expandFromClick() {
         guard !geom.isExpanded else { return }
-        // A "waiting" notice the island cannot answer: the click means "take me there", not "open the island".
-        if let n = agentNotice, n.state == .waitingApproval, monitor.pendingApproval(for: n) == nil {
-            monitor.focusHost(of: n)
-            return
-        }
         withAnimation(.spring(response: 0.46, dampingFraction: 0.68)) {
             // Open on the page of whatever the collapsed island was showing.
             switch noticeKind {
-            case 1: selectedTab = 1
             case 3: selectedTab = 2
             case 4: selectedTab = 3
             case 5: selectedTab = 6   // recording: the controls page has its stop button
@@ -621,16 +576,6 @@ public struct NotchRootView: View {
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundColor(tint)
                     .lineLimit(1)
-            } else if let alert = agentNotice {
-                HStack(spacing: 5) {
-                    Text("\(alert.name):")
-                        .font(.system(size: 11.5, weight: .bold))
-                        .foregroundColor(alert.state == .waitingApproval ? .yellow : Color(red: 0.4, green: 0.87, blue: 0.6))
-                    Text(alert.state == .waitingApproval ? (alert.prompt ?? "請求授權") : "完成了")
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundColor(.white)
-                        .lineLimit(1)
-                }
             } else if let sn = sysNotice {
                 if let level = sn.meter {
                     MeterBar(value: level).padding(.top, 4)
@@ -642,8 +587,9 @@ public struct NotchRootView: View {
                 }
             } else if noticeKind == 5 {
                 HStack(spacing: 5) {
-                    Text("錄影中:").font(.system(size: 11.5, weight: .bold)).foregroundColor(.red)
-                    Text(ScreenRecorder.elapsed(recorder.now.timeIntervalSince(recorder.started ?? recorder.now)))
+                    Text(recorder.paused ? "已暫停:" : "錄影中:").font(.system(size: 11.5, weight: .bold))
+                        .foregroundColor(recorder.paused ? .orange : .red)
+                    Text(ScreenRecorder.elapsed(recorder.elapsed))
                         .font(.system(size: 11.5, weight: .semibold)).monospacedDigit().foregroundColor(.white)
                         .contentTransition(.numericText())
                 }
@@ -736,8 +682,7 @@ public struct NotchRootView: View {
         VStack(spacing: 0) {
             // Top Bar: Tab Switcher (Left), Cutout Space (Center), Tool Controls (Right)
             HStack(spacing: 0) {
-                // Top-Left Tabs: [ 🎵 歌詞 ] [ 🏢 辦公室 ] [ >_ Agents ]
-                // Tabs are split around the camera (3 left, the rest right) so none ever sits under the notch.
+                // Tabs are split around the camera (4 left, the rest right) so none ever sits under the notch.
                 HStack(spacing: tabSpacing) { tabButtons(Self.tabs.prefix(Self.leftTabs).filter { !settings.hiddenTabs.contains($0.id) }[...]) }
                 .padding(.leading, geom.contentEdge)
 
@@ -768,9 +713,6 @@ public struct NotchRootView: View {
 
             // Content area fills everything below the notch, so the top bar never moves between tabs.
             ZStack {
-                if let id = geom.reviewingApproval, let p = monitor.pendingApprovals.first(where: { $0.id == id }) {
-                    ApprovalReviewView(item: p).transition(.opacity.combined(with: .scale(scale: 0.97)))
-                } else {
                 Group {
                     switch selectedTab {
                     case 0: NowPlayingView(hideArtwork: artFlies)
@@ -778,15 +720,14 @@ public struct NotchRootView: View {
                     case 3: CalendarPageView()
                     case 4: ShelfPage()
                     case 5: SystemPageView()
-                    case 6: ControlsView()
-                    default: AgentListView()
+                    case 7: QuotaPageView(mode: $quotaSide)
+                    default: ControlsView()
                     }
                 }
                 .id(selectedTab)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .transition(.asymmetric(insertion: .tabSlide(x: tabForward ? 36 : -36),
                                         removal: .tabSlide(x: tabForward ? -36 : 36)))
-                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -976,5 +917,54 @@ struct IslandOutline: Shape {
         let r = min(cornerRadius, rect.height / 2)
         if flatTop { return UnevenRoundedRectangle(bottomLeadingRadius: r, bottomTrailingRadius: r, style: .continuous).path(in: rect) }
         return RoundedRectangle(cornerRadius: r, style: .continuous).path(in: rect)
+    }
+}
+
+
+/// The recording buttons on the collapsed wings. Stop looks like a camera's record key (red ring, red square inside;
+/// the ring breathes while recording); pause is quiet, and once paused turns orange like the "已暫停" text.
+private struct RecordControl: View {
+    enum Kind { case pause, resume, stop }
+    let kind: Kind
+    var live = false
+    let action: () -> Void
+    @State private var breathe = false
+
+    var body: some View {
+        // A tap gesture, not a Button (see `wingButton`): the click must not reach the island's own tap and expand it.
+        let tap = {
+            NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
+            action()
+        }
+        return face
+            .frame(width: 24, height: 24)
+            .contentShape(Circle())
+            .onTapGesture(perform: tap)
+            .accessibilityElement()
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel(kind == .stop ? "停止錄影" : kind == .pause ? "暫停錄影" : "繼續錄影")
+            .accessibilityAction { tap() }
+            .help(kind == .stop ? "停止錄影（⌃⌥R）" : kind == .pause ? "暫停（⌃⌥P）" : "繼續錄影（⌃⌥P）")
+    }
+
+    @ViewBuilder private var face: some View {
+        switch kind {
+        case .stop:
+            ZStack {
+                Circle().strokeBorder(Color.red.opacity(live && breathe ? 0.45 : 1), lineWidth: 2.2)
+                RoundedRectangle(cornerRadius: 2.5, style: .continuous).fill(Color.red).frame(width: 9, height: 9)
+            }
+            .onAppear { withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { breathe = true } }
+        case .pause:
+            ZStack {
+                Circle().fill(Color.white.opacity(0.16))
+                Image(systemName: "pause.fill").font(.system(size: 10, weight: .heavy)).foregroundColor(.white)
+            }
+        case .resume:
+            ZStack {
+                Circle().strokeBorder(Color.orange, lineWidth: 2.2)
+                Image(systemName: "play.fill").font(.system(size: 9.5, weight: .heavy)).foregroundColor(.orange).offset(x: 1)
+            }
+        }
     }
 }

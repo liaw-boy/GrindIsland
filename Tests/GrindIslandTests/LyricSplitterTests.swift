@@ -56,4 +56,21 @@ final class LyricSplitterTests: XCTestCase {
             XCTAssertFalse("，。！？、".contains(l.text.first!), "line starts with punctuation: \(l.text)")
         }
     }
+
+    func testAccentedWordsAreNotCutInHalf() {
+        let text = "corazón canción además también después corazón canción además también después"
+        let out = LyricSplitter.split(doc(text), maxWidth: 160, fontSize: 14)
+        XCTAssertGreaterThan(out.lines.count, 1)
+        let words = Set(text.split(separator: " ").map(String.init))
+        for part in out.lines { for w in part.text.split(separator: " ") { XCTAssertTrue(words.contains(String(w)), "cut: \(w)") } }
+    }
+
+    func testVeryShortLineKeepsPartsInOrderBeforeTheNextLine() {
+        let wide = "今天的天空很藍，我們一起走過長長的街道，看著夕陽慢慢落下"
+        let two = LyricDoc(lines: [LyricLine(id: 0, startTime: 10, endTime: 10.3, text: wide, translation: nil),
+                                   LyricLine(id: 1, startTime: 10.3, endTime: 14, text: "下一句", translation: nil)])
+        let starts = LyricSplitter.split(two, maxWidth: 120, fontSize: 14).lines.map(\.startTime)
+        XCTAssertEqual(starts, starts.sorted())
+        XCTAssertLessThanOrEqual(starts.dropLast().max() ?? 0, 10.3)
+    }
 }

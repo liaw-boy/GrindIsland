@@ -30,8 +30,15 @@ final class ControlsTests: XCTestCase {
         XCTAssertTrue(ControlsView.ejectable(path: "/Volumes/Demo Image", ejectable: true, removable: false, isInternal: nil))
         XCTAssertFalse(ControlsView.ejectable(path: "/", ejectable: true, removable: true, isInternal: false), "startup disk")
         XCTAssertFalse(ControlsView.ejectable(path: "/Volumes/Data", ejectable: false, removable: false, isInternal: true))
-        XCTAssertFalse(ControlsView.ejectable(path: "/Volumes/Odd", ejectable: true, removable: true, isInternal: true), "internal")
+        XCTAssertTrue(ControlsView.ejectable(path: "/Volumes/CARD", ejectable: true, removable: true, isInternal: true), "built-in SD slot")
+        XCTAssertFalse(ControlsView.ejectable(path: "/Volumes/Odd", ejectable: true, removable: false, isInternal: true), "fixed internal")
         XCTAssertFalse(ControlsView.ejectable(path: "/System/Volumes/Data", ejectable: true, removable: true, isInternal: false))
+        XCTAssertTrue(ControlsView.ejectable(path: "/Volumes/Photos", ejectable: false, removable: false, isInternal: false),
+                      "USB drive reporting fixed media")
+        XCTAssertFalse(ControlsView.ejectable(path: "/Volumes/Share", ejectable: false, removable: false, isInternal: nil),
+                       "network share: nothing says it is a disk to eject")
+        XCTAssertFalse(ControlsView.ejectable(path: "/Volumes/Team", ejectable: false, removable: false, isInternal: false, isLocal: false),
+                       "network share that reports itself as not internal")
     }
 
     func testSliderSnapsOnlyNearADetent() {
@@ -40,5 +47,23 @@ final class ControlsTests: XCTestCase {
         XCTAssertEqual(IslandSlider.snapped(0.73, to: d, within: 0.03), 0.75)
         XCTAssertEqual(IslandSlider.snapped(0.6, to: d, within: 0.03), 0.6, "between detents: free")
         XCTAssertEqual(IslandSlider.snapped(0.6, to: [], within: 0.03), 0.6)
+    }
+}
+
+final class EjectableDiskKindTests: XCTestCase {
+    func testKinds() {
+        XCTAssertEqual(EjectableDisk.kind(protocol: "Secure Digital", model: "Built In SDXC Reader"), .sdCard)
+        XCTAssertEqual(EjectableDisk.kind(protocol: "USB", model: "USB3.0 SD Card Reader"), .sdCard)
+        XCTAssertEqual(EjectableDisk.kind(protocol: "Virtual Interface", model: "Disk Image"), .diskImage)
+        XCTAssertEqual(EjectableDisk.kind(protocol: "USB", model: "Demo Portable SSD"), .external)
+        XCTAssertEqual(EjectableDisk.kind(protocol: "Thunderbolt", model: nil), .external)
+        XCTAssertEqual(EjectableDisk.kind(protocol: "USB", model: "Demo SDXC Adapter"), .sdCard)
+        XCTAssertEqual(EjectableDisk.kind(protocol: "USB", model: "Demo NVMe SSD"), .external, "SSD is not SD")
+        XCTAssertEqual(EjectableDisk.kind(protocol: nil, model: nil), .external)
+        XCTAssertEqual(EjectableDisk.kind(protocol: "USB", model: "MassStorageClass", vendor: "Generic", removable: true), .sdCard,
+                       "card reader in a hub")
+        XCTAssertEqual(EjectableDisk.kind(protocol: "USB", model: "MassStorageClass", vendor: "Generic", removable: false), .external)
+        XCTAssertEqual(EjectableDisk.kind(protocol: "USB", model: "Demo Flash Drive", vendor: "Demo", removable: true), .external,
+                       "USB stick with its own name")
     }
 }

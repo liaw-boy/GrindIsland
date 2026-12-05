@@ -1,0 +1,220 @@
+import AVFoundation
+import ScreenCaptureKit
+
+/// Records one display with ScreenCaptureKit into a .mov: the picture, and optionally the Mac's own sound and the
+/// microphone (macOS 15+), each its own audio track. GrindIsland itself (the island) is left out of the picture and
+/// the sound. All writer work happens on `queue`, where ScreenCaptureKit delivers the samples.
+final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
+    struct Options: Equatable { var systemAudio: Bool; var microphone: Bool }
+
+    private let queue = DispatchQueue(label: "com.grindisland.capture")
+    private var stream: SCStream?
+    private var writer: AVAssetWriter?
+    private var video: AVAssetWriterInput?
+    private var sound: AVAssetWriterInput?
+    private var mic: AVAssetWriterInput?
+    private var tap: SystemAudioTap?     // the Mac's sound via a Core Audio tap; nil: ScreenCaptureKit takes it
+    private var sessionStarted = false   // queue
+    private var audioSince: CMTime?      // queue: first system-audio sample; the movie starts once sound has settled
+    private var videoSince: CMTime?      // queue: first frame (no sound within 1 s: start anyway)
+    private var finishing = false        // queue
+    private var pausedAt: CMTime?        // queue: host time the pause began; samples from then on are dropped
+    private var resumedAt: CMTime?       // queue: samples captured before this (delivered late) are dropped
+    private var offset = CMTime.zero     // queue: total paused time, taken off every timestamp so the movie has no gap
+    private var ended: ((Bool) -> Void)?
+
+    /// Whether this macOS can record the microphone along with the screen.
+    static var canRecordMicrophone: Bool { if #available(macOS 15.0, *) { return true } else { return false } }
+
+    /// Even pixel sizes (H.264 needs them) for a display of `points` at `scale`.
+    static func pixelSize(points: CGSize, scale: CGFloat) -> (width: Int, height: Int) {
+        (Int((points.width * scale).rounded()) & ~1, Int((points.height * scale).rounded()) & ~1)
+    }
+
+    /// Starts recording; `ready(true)` once frames flow, `ready(false)` if it could not start (most often: no Screen
+    /// Recording permission yet). After a start, `ended(saved)` reports once the file is closed. Both on main.
+    func start(displayID: CGDirectDisplayID, scale: CGFloat, to url: URL, options: Options,
+               ready: @escaping (Bool) -> Void, ended: @escaping (Bool) -> Void) {
+        self.ended = ended
+        Task {
+            do {
+                let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+                guard let display = content.displays.first(where: { $0.displayID == displayID }) ?? content.displays.first else {
+                    throw CocoaError(.featureUnsupported)
+                }
+                let me = content.applications.filter { $0.processID == ProcessInfo.processInfo.processIdentifier }
+                let filter = SCContentFilter(display: display, excludingApplications: me, exceptingWindows: [])
+                let size = Self.pixelSize(points: CGSize(width: display.width, height: display.height), scale: scale)
+
+                let config = SCStreamConfiguration()
+                config.width = size.width
+                config.height = size.height
+                config.minimumFrameInterval = CMTime(value: 1, timescale: 60)
+                config.queueDepth = 6
+                config.showsCursor = true
+                // The Mac's sound: a Core Audio tap first (ScreenCaptureKit's own audio capture briefly interrupts
+                // playback when it starts); ScreenCaptureKit only if the tap cannot be made.
+                let tap = options.systemAudio ? SystemAudioTap() : nil
+                let tapped = tap?.start(queue: queue) { [weak self] s in self?.appendSound(s) } ?? false
+                self.tap = tapped ? tap : nil
+                config.capturesAudio = options.systemAudio && !tapped
+                config.excludesCurrentProcessAudio = false   // GrindIsland plays no sound
+                config.sampleRate = 48_000
+                config.channelCount = 2
+                if #available(macOS 15.0, *) {
+                    config.captureMicrophone = options.microphone
+                    config.showMouseClicks = true
+                }
+
+                let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+                let video = AVAssetWriterInput(mediaType: .video, outputSettings: [
+                    AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: size.width, AVVideoHeightKey: size.height])
+                video.expectsMediaDataInRealTime = true
+                writer.add(video)
+                func audioInput() -> AVAssetWriterInput {
+                    let input = AVAssetWriterInput(mediaType: .audio, outputSettings: [
+                        AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 2,
+                        AVEncoderBitRateKey: 160_000])
+                    input.expectsMediaDataInRealTime = true
+                    writer.add(input)
+                    return input
+                }
+                let sound = options.systemAudio ? audioInput() : nil
+                let mic = options.microphone && Self.canRecordMicrophone ? audioInput() : nil
+
+                let stream = SCStream(filter: filter, configuration: config, delegate: self)
+                try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue)
+                if sound != nil && !tapped { try stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: queue) }
+                if #available(macOS 15.0, *), mic != nil { try stream.addStreamOutput(self, type: .microphone, sampleHandlerQueue: queue) }
+
+                queue.sync {
+                    self.writer = writer; self.video = video; self.sound = sound; self.mic = mic
+                    self.sessionStarted = false; self.finishing = false; self.audioSince = nil; self.videoSince = nil
+                    self.pausedAt = nil; self.resumedAt = nil; self.offset = .zero
+                    writer.startWriting()
+                }
+                try await stream.startCapture()
+                self.stream = stream
+                DispatchQueue.main.async { ready(true) }
+            } catch {
+                self.tap?.stop(); self.tap = nil
+                queue.sync { self.writer?.cancelWriting(); self.writer = nil }
+                try? FileManager.default.removeItem(at: url)
+                self.ended = nil
+                DispatchQueue.main.async { ready(false) }
+            }
+        }
+    }
+
+    func stop() {
+        guard let s = stream else { return }
+        stream = nil
+        tap?.stop(); tap = nil
+        s.stopCapture { [weak self] _ in self?.finish() }
+    }
+
+    func stream(_ stream: SCStream, didStopWithError error: Error) {
+        self.stream = nil
+        tap?.stop(); tap = nil
+        finish()
+    }
+
+    /// Pauses or resumes: nothing is written while paused, and the movie continues without a gap afterwards.
+    func setPaused(_ paused: Bool) {
+        queue.async {
+            let now = CMClockGetTime(CMClockGetHostTimeClock())
+            if paused {
+                if self.pausedAt == nil { self.pausedAt = now }
+            } else if let at = self.pausedAt {
+                self.offset = self.offset + (now - at)
+                self.pausedAt = nil
+                self.resumedAt = now
+            }
+        }
+    }
+
+    /// `sample` moved back by the paused time; nil if it was captured during a pause (on `queue`).
+    private func unpaused(_ sample: CMSampleBuffer) -> CMSampleBuffer? {
+        Self.keep(sample.presentationTimeStamp, pausedAt: pausedAt, resumedAt: resumedAt) ? Self.shifted(sample, by: offset) : nil
+    }
+
+    static func keep(_ t: CMTime, pausedAt: CMTime?, resumedAt: CMTime?) -> Bool {
+        if let p = pausedAt, t >= p { return false }
+        if let r = resumedAt, t < r, pausedAt == nil { return false }
+        return true
+    }
+
+    static func shifted(_ sample: CMSampleBuffer, by offset: CMTime) -> CMSampleBuffer? {
+        guard offset > .zero else { return sample }
+        var count: CMItemCount = 0
+        guard CMSampleBufferGetSampleTimingInfoArray(sample, entryCount: 0, arrayToFill: nil, entriesNeededOut: &count) == noErr,
+              count > 0 else { return nil }
+        var timing = [CMSampleTimingInfo](repeating: CMSampleTimingInfo(), count: count)
+        guard CMSampleBufferGetSampleTimingInfoArray(sample, entryCount: count, arrayToFill: &timing, entriesNeededOut: &count) == noErr
+        else { return nil }
+        for i in timing.indices {
+            timing[i].presentationTimeStamp = timing[i].presentationTimeStamp - offset
+            if timing[i].decodeTimeStamp.isValid { timing[i].decodeTimeStamp = timing[i].decodeTimeStamp - offset }
+        }
+        var out: CMSampleBuffer?
+        guard CMSampleBufferCreateCopyWithNewTiming(allocator: kCFAllocatorDefault, sampleBuffer: sample, sampleTimingEntryCount: count,
+                                                     sampleTimingArray: &timing, sampleBufferOut: &out) == noErr else { return nil }
+        return out
+    }
+
+    func stream(_ stream: SCStream, didOutputSampleBuffer raw: CMSampleBuffer, of type: SCStreamOutputType) {
+        guard raw.isValid, !finishing, let writer = writer, writer.status == .writing else { return }
+        if type == .audio { appendSound(raw); return }
+        guard let sample = unpaused(raw) else { return }
+        switch type {
+        case .screen:
+            // Only frames with new content (idle / blank frames carry no image).
+            guard let info = (CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]])?.first,
+                  let raw = info[.status] as? Int, SCFrameStatus(rawValue: raw) == .complete else { return }
+            if !sessionStarted {
+                // With the Mac's sound: start once it has flowed for 0.3 s, so the moment macOS hooks into the audio
+                // (a short dropout) is not in the movie.
+                let t = sample.presentationTimeStamp
+                if videoSince == nil { videoSince = t }
+                if sound != nil, !Self.readyToStart(frame: t, audioSince: audioSince, videoSince: videoSince ?? t) { return }
+                writer.startSession(atSourceTime: sample.presentationTimeStamp)
+                sessionStarted = true
+            }
+            if let v = video, v.isReadyForMoreMediaData { v.append(sample) }
+        default:
+            if #available(macOS 15.0, *), type == .microphone, sessionStarted, let m = mic, m.isReadyForMoreMediaData { m.append(sample) }
+        }
+    }
+
+    /// Whether the movie may begin at `frame`: sound has flowed for 0.3 s, or none came within 1 s of the first frame.
+    static func readyToStart(frame: CMTime, audioSince: CMTime?, videoSince: CMTime) -> Bool {
+        if let a = audioSince { return CMTimeGetSeconds(frame - a) >= 0.3 }
+        return CMTimeGetSeconds(frame - videoSince) >= 1
+    }
+
+    /// The Mac's sound, from the tap or from ScreenCaptureKit (on `queue`).
+    private func appendSound(_ raw: CMSampleBuffer) {
+        guard !finishing, let writer = writer, writer.status == .writing, let sample = unpaused(raw) else { return }
+        if audioSince == nil { audioSince = sample.presentationTimeStamp }
+        if sessionStarted, let a = sound, a.isReadyForMoreMediaData { a.append(sample) }
+    }
+
+    /// Closes the file once (stop and an error can both lead here).
+    private func finish() {
+        queue.async {
+            guard !self.finishing, let writer = self.writer else { return }
+            self.finishing = true
+            let done = self.ended
+            self.ended = nil
+            let report: (Bool) -> Void = { saved in DispatchQueue.main.async { done?(saved) } }
+            guard self.sessionStarted, writer.status == .writing else {
+                writer.cancelWriting()
+                try? FileManager.default.removeItem(at: writer.outputURL)
+                report(false)
+                return
+            }
+            self.video?.markAsFinished(); self.sound?.markAsFinished(); self.mic?.markAsFinished()
+            writer.finishWriting { report(writer.status == .completed) }
+        }
+    }
+}

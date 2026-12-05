@@ -64,4 +64,22 @@ final class NoticeInTranslationTests: XCTestCase {
         XCTAssertFalse(LyricService.isPlaceholder("♪"))
         XCTAssertFalse(LyricService.isPlaceholder("Oh"))
     }
+
+    func testSeveralTagsOnOneLineAndOutOfOrderLines() {
+        let doc = LyricService.parseLRC(lrc: "[00:20.00]verse\n[00:10.00][00:30.00]chorus\n[00:05]intro\n[00:25.5]bridge", translationLrc: nil)
+        XCTAssertEqual(doc.lines.map(\.text), ["intro", "chorus", "verse", "bridge", "chorus"])
+        XCTAssertEqual(doc.lines.map(\.startTime), [5, 10, 20, 25.5, 30])
+        XCTAssertEqual(doc.lines[1].endTime, 20, "the end is the next line in time order")
+    }
+
+    func testTranslationPicksTheClosestTime() {
+        let doc = LyricService.parseLRC(lrc: "[00:10.00]a\n[00:10.40]b",
+                                        translationLrc: "[00:10.00][00:20.00]A\n[00:10.40]B")
+        XCTAssertEqual(doc.lines.map(\.translation), ["A", "B"])
+    }
+
+    func testFullWidthDigitsAreNotATag() {
+        XCTAssertNil(LyricService.timeTags("[０１:２３.４５]line"), "no crash, just not a tag")
+        XCTAssertEqual(LyricService.timeTags("[1:05.5]x")?.times, [65.5])
+    }
 }
