@@ -23,7 +23,10 @@ cp Support/Info.plist "$TMP/Contents/"
 mkdir -p "$TMP/Contents/Resources"
 cp Support/AppIcon.icns "$TMP/Contents/Resources/"   # drawn by scripts/make-icon.swift
 ditto "$SPARKLE" "$TMP/Contents/Frameworks/Sparkle.framework"
-codesign --force --deep --sign "$IDENTITY" "$TMP"
+# Hardened runtime: no injected libraries (DYLD_INSERT_LIBRARIES) can borrow the app's permissions.
+# Sparkle first (its own helpers, no app entitlements), then the app with only what it uses.
+codesign --force --deep --options runtime --sign "$IDENTITY" "$TMP/Contents/Frameworks/Sparkle.framework"
+codesign --force --options runtime --entitlements Support/GrindIsland.entitlements --sign "$IDENTITY" "$TMP"
 codesign --verify --deep --strict "$TMP"
 rm -rf "$APP"
 mv "$TMP" "$APP"
