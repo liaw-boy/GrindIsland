@@ -166,7 +166,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let config = NSImage.SymbolConfiguration(pointSize: 13, weight: .medium)
         button.image = NSImage(systemSymbolName: "music.note.house.fill", accessibilityDescription: "GrindIsland")?.withSymbolConfiguration(config)
-        button.toolTip = "GrindIsland"
 
         let menu = NSMenu()
         
