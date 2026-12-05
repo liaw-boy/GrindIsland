@@ -35,6 +35,13 @@ final class ScreenRecorderTests: XCTestCase {
         let name = ScreenRecorder.fileName(at: Date(timeIntervalSince1970: 0))
         XCTAssertTrue(name.hasPrefix("螢幕錄影 ") && name.hasSuffix(".mov") && !name.contains("/"))
     }
+
+    func testTakenNameGetsNumberSuffix() {
+        let url = URL(fileURLWithPath: "/tmp/demo/截圖 2026-01-01 10.00.00.png")
+        XCTAssertEqual(ScreenRecorder.unused(url) { _ in false }, url)
+        let taken: Set = [url.path, "/tmp/demo/截圖 2026-01-01 10.00.00 2.png"]
+        XCTAssertEqual(ScreenRecorder.unused(url) { taken.contains($0) }.lastPathComponent, "截圖 2026-01-01 10.00.00 3.png")
+    }
 }
 
 final class ScreenshotKindTests: XCTestCase {

@@ -42,7 +42,7 @@ final class ScreenRecorder: ObservableObject {
         let screen = NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main ?? NSScreen.screens.first
         guard let screen = screen,
               let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID else { return }
-        let out = (folder ?? ScreenshotShelf.folder).appendingPathComponent(Self.fileName(at: Date()))
+        let out = Self.unused((folder ?? ScreenshotShelf.folder).appendingPathComponent(Self.fileName(at: Date())))
         let c = ScreenCapture()
         capture = c
         file = out
@@ -75,7 +75,7 @@ final class ScreenRecorder: ObservableObject {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "yyyy-MM-dd HH.mm.ss"
-        let out = ScreenshotShelf.folder.appendingPathComponent("截圖 \(f.string(from: Date())).png")
+        let out = Self.unused(ScreenshotShelf.folder.appendingPathComponent("截圖 \(f.string(from: Date())).png"))
         // The island closes first, so it is not in the way of the selection.
         withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) { NotchGeometry.all.allObjects.forEach { $0.isExpanded = false } }
         // Whole screen: wait for the island to finish closing, so it is in the picture as it normally looks.
@@ -114,6 +114,17 @@ final class ScreenRecorder: ObservableObject {
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "yyyy-MM-dd HH.mm.ss"
         return "螢幕錄影 \(f.string(from: date)).mov"
+    }
+
+    /// `url` if free, else "name 2.ext", "name 3.ext"…: two shots in the same second must not overwrite each other.
+    static func unused(_ url: URL, exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> URL {
+        let base = url.deletingPathExtension(), ext = url.pathExtension
+        var candidate = url, n = 2
+        while exists(candidate.path) {
+            candidate = URL(fileURLWithPath: base.path + " \(n)").appendingPathExtension(ext)
+            n += 1
+        }
+        return candidate
     }
 
     /// "1:05" / "12:30" / "1:02:03".

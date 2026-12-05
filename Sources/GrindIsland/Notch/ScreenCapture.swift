@@ -37,6 +37,7 @@ final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
                ready: @escaping (Bool) -> Void, ended: @escaping (Bool) -> Void) {
         self.ended = ended
         Task {
+            var created = false   // only delete the file this attempt made, never one that was already there
             do {
                 let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
                 guard let display = content.displays.first(where: { $0.displayID == displayID }) ?? content.displays.first else {
@@ -67,6 +68,7 @@ final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
                 }
 
                 let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+                created = true
                 let video = AVAssetWriterInput(mediaType: .video, outputSettings: [
                     AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: size.width, AVVideoHeightKey: size.height])
                 video.expectsMediaDataInRealTime = true
@@ -99,7 +101,7 @@ final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
             } catch {
                 self.tap?.stop(); self.tap = nil
                 queue.sync { self.writer?.cancelWriting(); self.writer = nil }
-                try? FileManager.default.removeItem(at: url)
+                if created { try? FileManager.default.removeItem(at: url) }
                 self.ended = nil
                 DispatchQueue.main.async { ready(false) }
             }
