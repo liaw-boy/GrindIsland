@@ -28,7 +28,10 @@ final class HotKeys {
     func applyTools(_ on: Bool) {
         installHandler()
         toolRefs.forEach { UnregisterEventHotKey($0) }
-        toolRefs = on ? Self.toolKeys.compactMap { register($0.id, key: $0.key, mods: UInt32(controlKey | optionKey)) } : []
+        // ⌃⌥R / ⌃⌥P stay free for other apps while screen recording is turned off (kept while a recording runs).
+        let rec = AppSettings.shared.screenRecording || ScreenRecorder.shared.busy
+        let keys = Self.toolKeys.filter { rec || ($0.id != ID.record.rawValue && $0.id != ID.pause.rawValue) }
+        toolRefs = on ? keys.compactMap { register($0.id, key: $0.key, mods: UInt32(controlKey | optionKey)) } : []
     }
     private static let tabKeys: [UInt32] = [UInt32(kVK_ANSI_1), UInt32(kVK_ANSI_2), UInt32(kVK_ANSI_3), UInt32(kVK_ANSI_4),
                                             UInt32(kVK_ANSI_5), UInt32(kVK_ANSI_6), UInt32(kVK_ANSI_7)]
@@ -94,7 +97,7 @@ final class HotKeys {
         case ID.text.rawValue:
             TextGrabber.shared.grab()
         case ID.record.rawValue:
-            if AppSettings.shared.screenRecording { ScreenRecorder.shared.toggle() }
+            if AppSettings.shared.screenRecording || ScreenRecorder.shared.recording { ScreenRecorder.shared.toggle() }
         case ID.pause.rawValue:
             ScreenRecorder.shared.togglePause()   // does nothing when not recording
         case ID.close.rawValue:

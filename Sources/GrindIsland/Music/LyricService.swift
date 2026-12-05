@@ -119,6 +119,14 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
             }
     }
 
+    /// Asks again for this track even if it was just fetched or missed (menu "重新抓取", or one automatic retry).
+    public func refetch(title: String, artist: String, duration: Double) {
+        missCache.removeAll()
+        activeTitle = ""
+        fetchLyrics(title: title, artist: artist, duration: duration, skipCache: true)
+    }
+    private var retriedKey: String?   // the track already retried once after a miss
+
     /// Drops the current lyrics and cancels any in-flight request (Music stopped).
     public func clear() {
         fetchGeneration += 1
@@ -234,7 +242,8 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
         if intro != isIntro { isIntro = intro }
     }
 
-    public func fetchLyrics(title: String, artist: String, duration: Double) {
+    /// `skipCache`: go to the network even if memory or disk has this track (the cached lyrics may be the wrong song).
+    public func fetchLyrics(title: String, artist: String, duration: Double, skipCache: Bool = false) {
         let cleanTitle = cleanQuery(title)
         let cleanArtist = cleanQuery(artist)
 
@@ -289,10 +298,13 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
 
         // 1) memory, 2) a recent miss, 3) disk, 4) the network. Only hits are written to disk; a miss is
         //    remembered for 90 seconds so a missing song does not hit the services again and again.
-        if let memo = payloadMemo[cacheKey] { show(memo); return }
+        if !skipCache, let memo = payloadMemo[cacheKey] { show(memo); return }
         if let missedAt = missCache[cacheKey], Date().timeIntervalSince(missedAt) < 90 { show(nil); return }
 
-        LyricCache.shared.load(key: cacheKey, days: LyricCache.retentionDays) { [weak self] cached in
+        let load: (@escaping (LyricPayload?) -> Void) -> Void = { done in
+            if skipCache { done(nil) } else { LyricCache.shared.load(key: cacheKey, days: LyricCache.retentionDays, completion: done) }
+        }
+        load { [weak self] cached in
             guard let self = self, self.fetchGeneration == generation else { return }
             if let cached = cached {
                 self.payloadMemo[cacheKey] = cached
@@ -307,6 +319,14 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
                         LyricCache.shared.store(key: cacheKey, payload: payload)
                     } else {
                         self.missCache[cacheKey] = Date()
+                        // A miss can be a dropped connection (just woke up, a source timed out): one retry in 20 s.
+                        if self.retriedKey != cacheKey {
+                            self.retriedKey = cacheKey
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in
+                                guard let self = self, self.fetchGeneration == generation else { return }
+                                self.refetch(title: title, artist: artist, duration: duration)
+                            }
+                        }
                     }
                 }
                 show(payload)

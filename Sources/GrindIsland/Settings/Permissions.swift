@@ -9,11 +9,13 @@ import SwiftUI
 enum Permissions {
     enum State: Equatable {
         case allowed, denied, notAsked, appNotRunning
+        case notYetAllowed   // the API cannot tell refused from never asked (Accessibility, Screen Recording)
         var label: String {
             switch self {
             case .allowed: return "已允許"
             case .denied: return "未允許"
             case .notAsked: return "用到時詢問"
+            case .notYetAllowed: return "未允許或尚未詢問"
             case .appNotRunning: return "對方 App 未開啟"
             }
         }
@@ -21,7 +23,7 @@ enum Permissions {
             switch self {
             case .allowed: return IslandStyleKit.on
             case .denied: return .orange
-            case .notAsked, .appNotRunning: return .white.opacity(0.5)
+            case .notAsked, .notYetAllowed, .appNotRunning: return .white.opacity(0.5)
             }
         }
     }
@@ -39,9 +41,9 @@ enum Permissions {
 
     static let items: [Item] = [
         Item(id: "ax", title: "輔助使用", icon: "accessibility", uses: "由島處理音量與亮度鍵",
-             pane: "Privacy_Accessibility", state: { AXIsProcessTrusted() ? .allowed : .notAsked }),
+             pane: "Privacy_Accessibility", state: { AXIsProcessTrusted() ? .allowed : .notYetAllowed }),
         Item(id: "screen", title: "螢幕錄製", icon: "rectangle.dashed.badge.record", uses: "螢幕錄影",
-             pane: "Privacy_ScreenCapture", state: { CGPreflightScreenCaptureAccess() ? .allowed : .notAsked }),
+             pane: "Privacy_ScreenCapture", state: { CGPreflightScreenCaptureAccess() ? .allowed : .notYetAllowed }),
         Item(id: "cal", title: "行事曆", icon: "calendar", uses: "行事曆分頁、會議提醒、新增行程",
              pane: "Privacy_Calendars", state: { ek(.event) }),
         Item(id: "rem", title: "提醒事項", icon: "checklist", uses: "行事曆分頁的提醒事項",

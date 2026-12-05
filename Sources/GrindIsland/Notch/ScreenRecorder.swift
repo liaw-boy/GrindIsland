@@ -12,6 +12,8 @@ final class ScreenRecorder: ObservableObject {
     @Published private(set) var now = Date()
     @Published private(set) var paused = false
     var recording: Bool { started != nil }
+    /// Recording or still starting one (a file may already be open).
+    var busy: Bool { capture != nil }
     private var pausedTotal: TimeInterval = 0
     private var pausedSince: Date?
 
@@ -90,16 +92,31 @@ final class ScreenRecorder: ObservableObject {
     /// Stops and writes the movie (the notice follows once the file is closed).
     func stop() { capture?.stop() }
 
+    /// Stops and waits (blocking) until the file is closed: only for quitting.
+    func stopAndWait(seconds: Double) {
+        guard let c = capture else { return }
+        let closed = DispatchSemaphore(value: 0)
+        c.stop { closed.signal() }
+        _ = closed.wait(timeout: .now() + seconds)
+    }
+
     private func finished(saved: Bool) {
         ticker?.invalidate(); ticker = nil
         capture = nil
+        let wasRecording = started != nil
         started = nil
         paused = false; pausedSince = nil; pausedTotal = 0
         if saved {
             NoticeCenter.shared.post(IslandNotice(icon: "record.circle", tint: .white, title: "錄影已儲存",
                                                   detail: file?.lastPathComponent ?? "", trailing: "✓"), seconds: 3)
+        } else if wasRecording {
+            // The writer failed on the way (disk full, display gone): the user must not think it was saved.
+            NoticeCenter.shared.post(IslandNotice(icon: "exclamationmark.triangle.fill", tint: .orange, title: "錄影未儲存",
+                                                  detail: "寫入影片時發生錯誤（磁碟空間不足？）", trailing: "!"), seconds: 5)
         }
         file = nil
+        // The setting may have been turned off mid-recording: ⌃⌥R / ⌃⌥P were kept only for this recording.
+        HotKeys.shared.applyTools(AppSettings.shared.toolHotkeys)
     }
 
     /// Could not start: most likely no Screen Recording permission yet.

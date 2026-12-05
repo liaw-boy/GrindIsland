@@ -73,6 +73,9 @@ public final class MusicTracker: ObservableObject, @unchecked Sendable {
     @Published public var repeatMode: String = "off"   // "off" / "all" / "one"
     /// True while Music has a current track (playing or paused); false once it stopped or quit.
     @Published public var hasTrack: Bool = false
+    /// The user said "Don't Allow" to controlling Music or Spotify: every poll fails with -1743 and looks like no music.
+    @Published public private(set) var automationDenied = false
+    private var deniedBy: [Int: Bool] = [:]   // queue: per script source
     /// Vivid color sampled from the artwork, used to tint the highlighted lyric.
     @Published public var artworkTint: Color = .white
     /// Which app the current track comes from. Spotify has no favourite and only repeat on/off.
@@ -97,10 +100,12 @@ public final class MusicTracker: ObservableObject, @unchecked Sendable {
 
     /// Moves this song's lyrics earlier (positive) or later; remembered for the song.
     func nudgeSongOffset(by delta: Double) {
+        guard hasTrack else { return }   // not stored under the "No Track Playing" placeholder
         songOffset = LyricOffsets.shared.set(songOffset + delta, title: currentTrack.title, artist: currentTrack.artist)
     }
 
     func resetSongOffset() {
+        guard hasTrack else { return }
         songOffset = LyricOffsets.shared.set(0, title: currentTrack.title, artist: currentTrack.artist)
     }
 
@@ -203,7 +208,11 @@ public final class MusicTracker: ObservableObject, @unchecked Sendable {
     private func run(_ script: inout NSAppleScript?, _ source: String) -> String {
         var error: NSDictionary?
         if script == nil, let s = NSAppleScript(source: source), s.compileAndReturnError(&error) { script = s }
-        return script?.executeAndReturnError(&error).stringValue ?? "IDLE"
+        let result = script?.executeAndReturnError(&error).stringValue
+        deniedBy[source.hashValue] = (error?[NSAppleScript.errorNumber] as? Int) == -1743
+        let denied = deniedBy.values.contains(true)
+        DispatchQueue.main.async { if self.automationDenied != denied { self.automationDenied = denied } }
+        return result ?? "IDLE"
     }
 
     public func poll() {
@@ -218,6 +227,8 @@ public final class MusicTracker: ObservableObject, @unchecked Sendable {
             var spotify: PlayerReading?
             if !NSRunningApplication.runningApplications(withBundleIdentifier: Self.spotifyID).isEmpty {
                 spotify = Self.parseReading(self.run(&self.spotifyScript, Self.spotifyPollSource), source: .spotify)
+            } else {
+                self.deniedBy[Self.spotifyPollSource.hashValue] = nil   // Spotify quit: its old refusal no longer counts
             }
 
             guard let (src, r) = Self.choose(music: music, spotify: spotify, current: self.queueSource) else {

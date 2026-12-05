@@ -544,6 +544,9 @@ final class SettingsWindowController {
             w.isReleasedWhenClosed = false
             w.center()
             window = w
+        } else if window?.isVisible == false {
+            // A fresh view each time it opens: its @State (login item, cache count, update checks) is read again.
+            window?.contentViewController = NSHostingController(rootView: SettingsView())
         }
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)

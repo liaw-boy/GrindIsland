@@ -128,7 +128,8 @@ struct IslandMenu<T: Hashable>: View {
             }
         } label: {
             HStack(spacing: 6) {
-                Text(options.first { $0.value == selection }?.label ?? String(describing: selection))   // e.g. an unplugged display's name.font(.system(size: 12, weight: .medium))
+                Text(options.first { $0.value == selection }?.label ?? String(describing: selection))   // e.g. an unplugged display's name
+                    .font(.system(size: 12, weight: .medium))
                 Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .bold)).opacity(0.6)
             }
             .foregroundColor(.white)

@@ -83,11 +83,17 @@ final class CalendarService: ObservableObject {
         }
     }
 
+    /// A save the Calendar store refused (a read-only calendar, an account offline): say so instead of doing nothing.
+    private static func cannotSave() {
+        NoticeCenter.shared.post(IslandNotice(icon: "exclamationmark.triangle.fill", tint: .orange, title: "無法儲存",
+                                              detail: "行事曆或提醒事項拒絕了這項變更", trailing: "!"), seconds: 4)
+    }
+
     /// Marks a reminder done in the Reminders app.
     func complete(_ t: Todo) {
         guard remindersAuthorized, let r = store.calendarItem(withIdentifier: t.id) as? EKReminder else { return }
         r.isCompleted = true
-        do { try store.save(r, commit: true) } catch { return }
+        do { try store.save(r, commit: true) } catch { Self.cannotSave(); return }
         dayTodos.removeAll { $0.id == t.id }
     }
 
@@ -328,7 +334,7 @@ final class CalendarService: ObservableObject {
         e.startDate = start
         e.endDate = start.addingTimeInterval(TimeInterval(minutes * 60))
         e.calendar = calendar
-        do { try store.save(e, span: .thisEvent) } catch { return false }
+        do { try store.save(e, span: .thisEvent) } catch { Self.cannotSave(); return false }
         reload()
         return true
     }

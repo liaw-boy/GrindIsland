@@ -6,9 +6,10 @@ import SwiftUI
 struct ControlsView: View {
     @ObservedObject private var recorder = ScreenRecorder.shared
     @ObservedObject private var awake = KeepAwake.shared
+    @ObservedObject private var settings = AppSettings.shared
     @State private var volume: Double = 0
     @State private var muted = false
-    @State private var display: Double = 0
+    @State private var display: Double?   // nil: no display we can set (a desktop Mac): no slider
     @State private var keyboard: Double?
     @State private var timer: Timer?
     @State private var ejectNote: String?   // the eject result, shown on its button for a moment
@@ -23,7 +24,11 @@ struct ControlsView: View {
                     if muted { _ = MediaKeys.Audio.setMuted(dev, false); muted = false }
                     _ = MediaKeys.Audio.setVolume(dev, Float(v))
                 }
-                level("sun.max.fill", value: $display) { v in _ = BrightnessMonitor.shared.setDisplay(Float(v)) }
+                if display != nil {
+                    level("sun.max.fill", value: Binding(get: { display ?? 0 }, set: { display = $0 })) { v in
+                        _ = BrightnessMonitor.shared.setDisplay(Float(v))
+                    }
+                }
                 if keyboard != nil {
                     level("light.max", value: Binding(get: { keyboard ?? 0 }, set: { keyboard = $0 })) { v in
                         _ = BrightnessMonitor.shared.setKeyboard(Float(v))
@@ -43,9 +48,11 @@ struct ControlsView: View {
                 tile("rectangle.inset.filled", "全螢幕截圖", tint: .white) { recorder.screenshot(.screen) }
                 tile("camera.viewfinder", "選取截圖", tint: .white) { recorder.screenshot(.pick) }
                 tile("text.viewfinder", "擷取文字", tint: .green) { TextGrabber.shared.grab() }
-                tile(recorder.recording ? "stop.fill" : "record.circle", recorder.recording
-                     ? ScreenRecorder.elapsed(recorder.elapsed) : "螢幕錄影",
-                     tint: .red, on: recorder.recording) { recorder.toggle() }
+                if settings.screenRecording || recorder.recording {   // turned off in settings: no button that does nothing
+                    tile(recorder.recording ? "stop.fill" : "record.circle", recorder.recording
+                         ? ScreenRecorder.elapsed(recorder.elapsed) : "螢幕錄影",
+                         tint: .red, on: recorder.recording) { recorder.toggle() }
+                }
                 tile(muted ? "speaker.slash.fill" : "speaker.fill", muted ? "已靜音" : "靜音", tint: .orange, on: muted) {
                     guard let dev = MediaKeys.Audio.defaultOutput() else { return }
                     if MediaKeys.Audio.setMuted(dev, !muted) { muted.toggle() }
@@ -85,7 +92,7 @@ struct ControlsView: View {
             volume = Double(MediaKeys.Audio.volume(dev) ?? 0)
             muted = MediaKeys.Audio.muted(dev) ?? false
         }
-        display = Double(BrightnessMonitor.shared.displayLevel() ?? 0)
+        display = BrightnessMonitor.shared.displayLevel().map(Double.init)
         keyboard = BrightnessMonitor.shared.keyboardLevel().map(Double.init)
         let now = Self.ejectableVolumes()
         if now != disks {

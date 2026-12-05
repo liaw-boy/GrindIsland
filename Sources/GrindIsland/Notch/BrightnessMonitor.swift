@@ -97,11 +97,14 @@ final class BrightnessMonitor {
                             trailing: "\(pct)", meter: Double(pct) / 100)
     }
 
+    private var lastLookup = Date.distantPast
+
     private func readDisplay() -> Float? {
         guard let get = getDisplay else { return nil }
         var b: Float = 0
         if get(displayID, &b) == 0 { return b }
-        displayID = Self.builtInDisplay()   // displays changed: look it up again next time
+        // Displays changed (or none readable, e.g. a desktop Mac): look again, at most every 5 s, not 5×/s.
+        if Date().timeIntervalSince(lastLookup) > 5 { lastLookup = Date(); displayID = Self.builtInDisplay() }
         return nil
     }
 

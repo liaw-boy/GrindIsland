@@ -32,7 +32,8 @@ final class IslandPresence: ObservableObject {
             .prepend(false)
         let attentionNow = NoticeCenter.shared.$current
             .combineLatest(FocusTimer.shared.$clock.map(\.isActive).removeDuplicates(),
-                           CalendarService.shared.$items.map { AppSettings.shared.meetingAlerts && CalendarService.upcoming(in: $0, now: Date()) != nil }.removeDuplicates())
+                           CalendarService.shared.$items.combineLatest(AppSettings.shared.$meetingAlerts)
+                               .map { items, on in on && CalendarService.upcoming(in: items, now: Date()) != nil }.removeDuplicates())
             .map { notice, timer, meeting in notice != nil || timer || meeting }
             // A screen recording keeps the island up too: its stop button lives there.
             .combineLatest(ScreenRecorder.shared.$started.map { $0 != nil }.removeDuplicates())

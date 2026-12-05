@@ -159,6 +159,14 @@ public struct NotchRootView: View {
         .onChange(of: settings.hiddenTabs) { _, hidden in
             if hidden.contains(selectedTab), let first = Self.tabs.first(where: { !hidden.contains($0.id) }) { switchTab(first.id) }
         }
+        // onChange skips initial values: a new island (launch, another display) starts on a shown page, and a notice
+        // already up gives it the wide bar's hit area.
+        .onAppear {
+            geom.wideBar = noticeKind != 0
+            if settings.hiddenTabs.contains(selectedTab), let first = Self.tabs.first(where: { !settings.hiddenTabs.contains($0.id) }) {
+                selectedTab = first.id
+            }
+        }
         // Two-finger swipe on this open island (posted by NotchPanel): left = next, right = previous, through the
         // tabs shown and the 額度 page's sides in between, round from the last tab to the first.
         .onReceive(NotificationCenter.default.publisher(for: .islandSwipe)) { note in
@@ -548,12 +556,13 @@ public struct NotchRootView: View {
         guard !geom.isExpanded else { return }
         withAnimation(.spring(response: 0.46, dampingFraction: 0.68)) {
             // Open on the page of whatever the collapsed island was showing.
-            switch noticeKind {
-            case 3: selectedTab = 2
-            case 4: selectedTab = 3
-            case 5: selectedTab = 6   // recording: the controls page has its stop button
-            default: break
+            let page: Int? = switch noticeKind {
+            case 3: 2
+            case 4: 3
+            case 5: 6   // recording: the controls page has its stop button
+            default: nil
             }
+            if let page, !settings.hiddenTabs.contains(page) { selectedTab = page }
             geom.isExpanded = true
         }
     }

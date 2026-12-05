@@ -35,7 +35,12 @@ final class ScreenshotShelf: ObservableObject {
         cleanTimer?.invalidate(); cleanTimer = nil
         query?.stop(); query = nil
         NotificationCenter.default.removeObserver(self)
-        guard enabled else { cleanQuery?.stop(); cleanQuery = nil; shots = []; thumbs = [:]; known = []; return }
+        guard enabled else {
+            cleanQuery?.stop(); cleanQuery = nil
+            if let t = cleanToken { NotificationCenter.default.removeObserver(t); cleanToken = nil }
+            shots = []; thumbs = [:]; known = []
+            return
+        }
         started = Date()
         let q = NSMetadataQuery()
         q.predicate = NSPredicate(format: "kMDItemIsScreenCapture == 1 AND kMDItemContentCreationDate >= %@",
@@ -54,6 +59,7 @@ final class ScreenshotShelf: ObservableObject {
 
     private var cleanTimer: Timer?
     private var cleanQuery: NSMetadataQuery?
+    private var cleanToken: NSObjectProtocol?   // its finish observer: removed if turned off before Spotlight finishes
 
     /// Screenshots unused for `screenshotTrashDays` days (last opened, else taken) move to the Trash. Only files
     /// Spotlight marks as screenshots, directly in the screenshot folder; the Trash keeps them recoverable.
@@ -66,7 +72,7 @@ final class ScreenshotShelf: ObservableObject {
         var token: NSObjectProtocol?
         token = NotificationCenter.default.addObserver(forName: .NSMetadataQueryDidFinishGathering, object: q, queue: .main) { [weak self] _ in
             q.stop()
-            if let t = token { NotificationCenter.default.removeObserver(t) }
+            if let t = token { NotificationCenter.default.removeObserver(t); if self?.cleanToken === t { self?.cleanToken = nil } }
             // Turned off (or restarted) while Spotlight was gathering: this query no longer counts.
             guard let self = self, self.cleanQuery === q, AppSettings.shared.screenshotShelf else { return }
             self.cleanQuery = nil
@@ -90,6 +96,7 @@ final class ScreenshotShelf: ObservableObject {
             }
         }
         cleanQuery = q
+        cleanToken = token
         q.start()
     }
 
@@ -151,8 +158,14 @@ final class ScreenshotShelf: ObservableObject {
     /// Moves the file to the Trash (asked from its context menu; it can be put back from there).
     func trash(_ s: Shot) {
         NSWorkspace.shared.recycle([s.url]) { [weak self] _, error in
-            guard error == nil else { return }
-            DispatchQueue.main.async { withAnimation { self?.shots.removeAll { $0 == s } } }
+            DispatchQueue.main.async {
+                guard error == nil else {
+                    NoticeCenter.shared.post(IslandNotice(icon: "exclamationmark.triangle.fill", tint: .orange, title: "無法移到垃圾桶",
+                                                          detail: s.url.lastPathComponent, trailing: "!"), seconds: 3)
+                    return
+                }
+                withAnimation { self?.shots.removeAll { $0 == s } }
+            }
         }
     }
 }

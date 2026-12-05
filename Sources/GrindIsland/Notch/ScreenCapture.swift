@@ -22,6 +22,8 @@ final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
     private var resumedAt: CMTime?       // queue: samples captured before this (delivered late) are dropped
     private var offset = CMTime.zero     // queue: total paused time, taken off every timestamp so the movie has no gap
     private var ended: ((Bool) -> Void)? // queue
+    private var closed: (() -> Void)?    // queue: called on the writer's thread once the file is closed (quitting)
+    private var stopRequested = false    // queue: stop came while still starting; stop right after the stream starts
 
     /// Whether this macOS can record the microphone along with the screen.
     static var canRecordMicrophone: Bool { if #available(macOS 15.0, *) { return true } else { return false } }
@@ -96,18 +98,33 @@ final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
                     writer.startWriting()
                 }
                 try await stream.startCapture()
-                queue.sync { self.stream = stream }
+                let stopNow: Bool = queue.sync { self.stream = stream; return self.stopRequested }
+                // Stopped (quitting) while starting: close the empty file now; `ended` reports it, no `ready`.
+                if stopNow { stop(); return }
                 DispatchQueue.main.async { ready(true) }
             } catch {
                 takeStreamAndTap().tap?.stop()
-                queue.sync { self.writer?.cancelWriting(); self.writer = nil; self.ended = nil }
+                let closed: (() -> Void)? = queue.sync {
+                    self.writer?.cancelWriting(); self.writer = nil; self.ended = nil
+                    defer { self.closed = nil }
+                    return self.closed
+                }
                 if created { try? FileManager.default.removeItem(at: url) }
+                closed?()
                 DispatchQueue.main.async { ready(false) }
             }
         }
     }
 
-    func stop() {
+    /// `closed` runs off the main thread once the file is closed (or could not be).
+    func stop(closed: (() -> Void)? = nil) {
+        let closing: Bool = queue.sync {
+            if finishing { return true }   // already closed (or closing) after an error: nothing to wait for
+            if let closed { self.closed = closed }
+            stopRequested = true
+            return false
+        }
+        if closing { closed?(); return }
         let (s, t) = takeStreamAndTap()
         guard let s = s else { return }
         t?.stop()
@@ -212,9 +229,9 @@ final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
         queue.async {
             guard !self.finishing, let writer = self.writer else { return }
             self.finishing = true
-            let done = self.ended
-            self.ended = nil
-            let report: (Bool) -> Void = { saved in DispatchQueue.main.async { done?(saved) } }
+            let done = self.ended, closed = self.closed
+            self.ended = nil; self.closed = nil
+            let report: (Bool) -> Void = { saved in closed?(); DispatchQueue.main.async { done?(saved) } }
             guard self.sessionStarted, writer.status == .writing else {
                 writer.cancelWriting()
                 try? FileManager.default.removeItem(at: writer.outputURL)

@@ -9,10 +9,12 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     private var screenSync: NSObjectProtocol?
     private var notchPanel: NotchPanel?
 
-    /// Quitting (or a Sparkle update restarting the app) mid-recording: stop it so the movie is written and no
-    /// orphaned recorder keeps going without a stop button.
-    public func applicationWillTerminate(_ notification: Notification) {
-        ScreenRecorder.shared.stop()
+    /// Quitting (or a Sparkle update restarting the app) mid-recording: block until the movie is written, at most 5 s
+    /// (closing the file is asynchronous; quitting at once leaves an unplayable .mov). Not .terminateLater: a reply
+    /// queued on the main queue never runs when terminate itself was called from a main-queue block.
+    public func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if ScreenRecorder.shared.busy { ScreenRecorder.shared.stopAndWait(seconds: 5) }
+        return .terminateNow
     }
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
@@ -41,7 +43,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         SystemEvents.shared.start()
-        MediaUse.shared.start()
+        MediaUse.shared.apply(enabled: AppSettings.shared.mediaUseNotices)
         ClaudeQuota.shared.start()
         AIUsage.shared.start()
         // `--test-volume-at=N` shows the volume indicator stepping 40% → 70% N seconds after launch (no real change).
@@ -90,7 +92,14 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { ScreenRecorder.shared.togglePause() }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 4) { ScreenRecorder.shared.togglePause() }
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + (pause ? 5.5 : 4)) { ScreenRecorder.shared.stop() }
+            // With `--test-record-quit`: quits at 3 s instead of stopping (the movie must still be complete).
+            // `--test-record-quit-early`: quits while the recording is still starting (no broken file may be left).
+            let early = LaunchArgs.all.contains("--test-record-quit-early")
+            if early || LaunchArgs.all.contains("--test-record-quit") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + (early ? 1.05 : 3)) { NSApp.terminate(nil) }
+            } else {
+                DispatchQueue.main.asyncAfter(deadline: .now() + (pause ? 5.5 : 4)) { ScreenRecorder.shared.stop() }
+            }
         }
         CalendarService.shared.start()   // only if access was granted before; never asks at launch
         // `--test-timer` starts a 25/5 focus timer at launch (to check its displays without clicking).
@@ -216,6 +225,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func refreshMusic() {
         MusicTracker.shared.poll()
+        let t = MusicTracker.shared
+        if t.hasTrack { LyricService.shared.refetch(title: t.currentTrack.title, artist: t.currentTrack.artist, duration: t.currentTrack.duration) }
+    }
+
+    /// Screen recording turned off in settings: its menu item is greyed out (unless one is running, to stop it).
+    @objc public func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        item.action != #selector(toggleRecording) || AppSettings.shared.screenRecording || ScreenRecorder.shared.recording
     }
 
     @objc private func quitApp() {

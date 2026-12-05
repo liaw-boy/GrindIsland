@@ -11,6 +11,7 @@ struct NowPlayingView: View {
     /// The island draws the cover itself while it grows into this slot (see `NotchRootView.flyingArt`).
     var hideArtwork = false
     @State private var showOffset = false
+    @State private var dragFraction: Double?   // while dragging the bar: shown here, sought once on release
 
     private let artworkSize: CGFloat = 120
     private let playerWidth: CGFloat = 175
@@ -191,8 +192,8 @@ struct NowPlayingView: View {
         TimelineView(.animation(minimumInterval: 0.1)) { _ in
             let duration = music.currentTrack.duration
             let pos = music.livePosition()
-            let fraction = duration > 0 ? min(max(pos / duration, 0), 1) : 0
-            progressContent(fraction: fraction, position: TrackInfo(duration: duration, position: pos).formattedPosition)
+            let fraction = dragFraction ?? (duration > 0 ? min(max(pos / duration, 0), 1) : 0)
+            progressContent(fraction: fraction, position: TrackInfo(duration: duration, position: duration * fraction).formattedPosition)
         }
     }
 
@@ -209,10 +210,14 @@ struct NowPlayingView: View {
                 .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())
                 .gesture(
+                    // One seek on release: seeking on every drag event queued a script per event and the song jumped
+                    // along for a while after letting go.
                     DragGesture(minimumDistance: 0).onChanged { value in
                         guard music.currentTrack.duration > 0 else { return }   // unknown length: a tap must not restart the song
-                        let f = min(max(value.location.x / geo.size.width, 0), 1)
-                        music.seek(to: music.currentTrack.duration * Double(f))
+                        dragFraction = Double(min(max(value.location.x / geo.size.width, 0), 1))
+                    }.onEnded { _ in
+                        if let f = dragFraction { music.seek(to: music.currentTrack.duration * f) }
+                        dragFraction = nil
                     }
                 )
             }
@@ -305,7 +310,9 @@ struct NowPlayingView: View {
                 Image(systemName: "music.quarternote.3")
                     .font(.system(size: 22))
                     .foregroundColor(.white.opacity(0.3))
-                Text(lyrics.isLoading ? "歌詞載入中…" : (music.hasTrack ? "找不到這首歌的歌詞" : "尚未播放音樂"))
+                Text(lyrics.isLoading ? "歌詞載入中…" : music.hasTrack ? "找不到這首歌的歌詞"
+                     : music.automationDenied ? "請到「系統設定 › 隱私權與安全性 › 自動化」允許 GrindIsland 控制音樂" : "尚未播放音樂")
+                    .multilineTextAlignment(.center)
                     .font(.system(size: 12, weight: .medium))
                     .foregroundColor(.white.opacity(0.4))
             }

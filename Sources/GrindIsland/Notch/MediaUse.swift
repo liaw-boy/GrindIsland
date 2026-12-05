@@ -17,8 +17,9 @@ final class MediaUse: ObservableObject {
 
     enum Kind { case mic, camera }
 
-    /// A cheap poll (two property reads per device); a 2 s delay is fine for a notice.
-    func start() {
+    /// A cheap poll (two property reads per device); a 2 s delay is fine for a notice. Off: no polling at all.
+    func apply(enabled: Bool) {
+        guard enabled else { timer?.invalidate(); timer = nil; micOn = false; cameraOn = false; first = true; return }
         guard timer == nil else { return }
         poll()
         timer = Timer.commonModeTimer(interval: 2, repeats: true) { [weak self] _ in self?.poll() }

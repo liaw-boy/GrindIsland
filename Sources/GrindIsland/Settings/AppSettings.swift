@@ -48,7 +48,7 @@ final class AppSettings: ObservableObject {
     @Published var meetingAlerts: Bool { didSet { defaults.set(meetingAlerts, forKey: "meetingAlerts") } }
     @Published var systemNotices: Bool { didSet { defaults.set(systemNotices, forKey: "systemNotices") } }
     /// A notice when an app starts using the microphone or a camera, and dots while it does.
-    @Published var mediaUseNotices: Bool { didSet { defaults.set(mediaUseNotices, forKey: "mediaUseNotices") } }
+    @Published var mediaUseNotices: Bool { didSet { defaults.set(mediaUseNotices, forKey: "mediaUseNotices"); MediaUse.shared.apply(enabled: mediaUseNotices) } }
     /// Claude's usage limits on the 系統 page and a notice at 80% / 90% (read from UsageView's local file).
     @Published var claudeQuota: Bool { didSet { defaults.set(claudeQuota, forKey: "claudeQuota") } }
     /// Volume / brightness / keyboard-light keys handled by the island (no system on-screen indicator).
@@ -72,7 +72,7 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(screenshotShelf, forKey: "screenshotShelf"); ScreenshotShelf.shared.apply(enabled: screenshotShelf) }
     }
     /// Start / stop screen recording from the island (暫存 page, status menu).
-    @Published var screenRecording: Bool { didSet { defaults.set(screenRecording, forKey: "screenRecording") } }
+    @Published var screenRecording: Bool { didSet { defaults.set(screenRecording, forKey: "screenRecording"); HotKeys.shared.applyTools(toolHotkeys) } }
     /// Screen recordings take the Mac's own sound / the microphone (the latter macOS 15+).
     @Published var recordSystemAudio: Bool { didSet { defaults.set(recordSystemAudio, forKey: "recordSystemAudio") } }
     @Published var recordMicrophone: Bool { didSet { defaults.set(recordMicrophone, forKey: "recordMicrophone") } }
