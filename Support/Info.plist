@@ -17,9 +17,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.0.3</string>
+	<string>1.0.4</string>
 	<key>CFBundleVersion</key>
-	<string>5</string>
+	<string>6</string>
 	<key>LSArchitecturePriority</key>
 	<array>
 		<string>arm64</string>
@@ -30,12 +30,12 @@
 	<true/>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>GrindIsland 需要控制「音樂」或「Spotify」（讀取播放資訊、播放控制）。</string>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>GrindIsland 在你開啟「錄電腦的聲音」時，把 Mac 播放的聲音錄進螢幕錄影。</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>GrindIsland 在瀏海顯示你的行程與即將開始的會議，並可新增行程。</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
-	<key>NSAudioCaptureUsageDescription</key>
-	<string>GrindIsland 在你開啟「錄電腦的聲音」時，把 Mac 播放的聲音錄進螢幕錄影。</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>GrindIsland 在你開啟「錄麥克風」時，把麥克風的聲音錄進螢幕錄影。</string>
 	<key>NSRemindersFullAccessUsageDescription</key>
