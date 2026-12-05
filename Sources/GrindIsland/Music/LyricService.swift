@@ -487,11 +487,17 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
         !text.isEmpty && !isPlaceholder(text) && !isCreditLine(text) && !isCopyrightLine(text)
     }
 
+    /// Real lyric files are a few KB and a few hundred lines; anything far bigger is broken or hostile
+    /// (the translation match below compares every line with every translation).
+    static let maxLRCBytes = 200_000, maxLRCLines = 2_000
+
     static func parseLRC(lrc: String, translationLrc: String?) -> LyricDoc {
+        guard lrc.utf8.count <= maxLRCBytes else { return LyricDoc(lines: []) }
+        let translationLrc = (translationLrc?.utf8.count ?? 0) <= maxLRCBytes ? translationLrc : nil
         var rawLines: [(time: Double, text: String)] = []
-        for line in lrc.components(separatedBy: "\n") {
+        for line in lrc.components(separatedBy: "\n") where rawLines.count < maxLRCLines {
             guard let (times, text) = timeTags(line), isLyricText(text) else { continue }
-            rawLines += times.map { ($0, text) }
+            rawLines += times.prefix(maxLRCLines - rawLines.count).map { ($0, text) }
         }
         // Files are not always in time order (and repeated choruses list several times on one line).
         rawLines.sort { $0.time < $1.time }
@@ -499,9 +505,9 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
         // Translation map: [timeSecs -> transText]. NetEase puts its notice in the translation too
         // ("(翻译水平有限 授权网易云音乐使用)"), so the same filters apply.
         var transMap: [Double: String] = [:]
-        for line in (translationLrc ?? "").components(separatedBy: "\n") {
+        for line in (translationLrc ?? "").components(separatedBy: "\n") where transMap.count < maxLRCLines {
             guard let (times, text) = timeTags(line), isLyricText(text) else { continue }
-            for t in times { transMap[t] = text }
+            for t in times.prefix(maxLRCLines - transMap.count) { transMap[t] = text }
         }
 
         // Build LyricLine array with endTimes

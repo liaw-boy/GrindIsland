@@ -2,6 +2,18 @@ import XCTest
 @testable import GrindIsland
 
 final class ParseLRCTests: XCTestCase {
+    func testOversizeInputIsCapped() {
+        // Many time tags on one line expand into many entries: capped, and fast.
+        let tags = (0..<5_000).map { String(format: "[%02d:%02d.00]", $0 / 60 % 60, $0 % 60) }.joined()
+        let start = Date()
+        let doc = LyricService.parseLRC(lrc: tags + "la", translationLrc: tags + "啦")
+        XCTAssertEqual(doc.lines.count, LyricService.maxLRCLines)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 5)
+        let huge = String(repeating: "[00:01.00]x\n", count: 20_000)   // over maxLRCBytes
+        XCTAssertTrue(LyricService.parseLRC(lrc: huge, translationLrc: nil).lines.isEmpty)
+        XCTAssertEqual(LyricService.parseLRC(lrc: "[00:01.00]a", translationLrc: huge).lines.map(\.translation), [nil])
+    }
+
     func testParsesTimesAndTexts() {
         let doc = LyricService.parseLRC(lrc: "[00:10.50]first line\n[00:15.00]second line", translationLrc: nil)
         XCTAssertEqual(doc.lines.map(\.text), ["first line", "second line"])

@@ -8,12 +8,12 @@ final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
     struct Options: Equatable { var systemAudio: Bool; var microphone: Bool }
 
     private let queue = DispatchQueue(label: "com.grindisland.capture")
-    private var stream: SCStream?
+    private var stream: SCStream?        // queue
     private var writer: AVAssetWriter?
     private var video: AVAssetWriterInput?
     private var sound: AVAssetWriterInput?
     private var mic: AVAssetWriterInput?
-    private var tap: SystemAudioTap?     // the Mac's sound via a Core Audio tap; nil: ScreenCaptureKit takes it
+    private var tap: SystemAudioTap?     // queue: the Mac's sound via a Core Audio tap; nil: ScreenCaptureKit takes it
     private var sessionStarted = false   // queue
     private var audioSince: CMTime?      // queue: first system-audio sample; the movie starts once sound has settled
     private var videoSince: CMTime?      // queue: first frame (no sound within 1 s: start anyway)
@@ -21,7 +21,7 @@ final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
     private var pausedAt: CMTime?        // queue: host time the pause began; samples from then on are dropped
     private var resumedAt: CMTime?       // queue: samples captured before this (delivered late) are dropped
     private var offset = CMTime.zero     // queue: total paused time, taken off every timestamp so the movie has no gap
-    private var ended: ((Bool) -> Void)?
+    private var ended: ((Bool) -> Void)? // queue
 
     /// Whether this macOS can record the microphone along with the screen.
     static var canRecordMicrophone: Bool { if #available(macOS 15.0, *) { return true } else { return false } }
@@ -35,7 +35,7 @@ final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
     /// Recording permission yet). After a start, `ended(saved)` reports once the file is closed. Both on main.
     func start(displayID: CGDirectDisplayID, scale: CGFloat, to url: URL, options: Options,
                ready: @escaping (Bool) -> Void, ended: @escaping (Bool) -> Void) {
-        self.ended = ended
+        queue.sync { self.ended = ended }
         Task {
             var created = false   // only delete the file this attempt made, never one that was already there
             do {
@@ -57,7 +57,7 @@ final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
                 // playback when it starts); ScreenCaptureKit only if the tap cannot be made.
                 let tap = options.systemAudio ? SystemAudioTap() : nil
                 let tapped = tap?.start(queue: queue) { [weak self] s in self?.appendSound(s) } ?? false
-                self.tap = tapped ? tap : nil
+                queue.sync { self.tap = tapped ? tap : nil }
                 config.capturesAudio = options.systemAudio && !tapped
                 config.excludesCurrentProcessAudio = false   // GrindIsland plays no sound
                 config.sampleRate = 48_000
@@ -96,29 +96,35 @@ final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
                     writer.startWriting()
                 }
                 try await stream.startCapture()
-                self.stream = stream
+                queue.sync { self.stream = stream }
                 DispatchQueue.main.async { ready(true) }
             } catch {
-                self.tap?.stop(); self.tap = nil
-                queue.sync { self.writer?.cancelWriting(); self.writer = nil }
+                takeStreamAndTap().tap?.stop()
+                queue.sync { self.writer?.cancelWriting(); self.writer = nil; self.ended = nil }
                 if created { try? FileManager.default.removeItem(at: url) }
-                self.ended = nil
                 DispatchQueue.main.async { ready(false) }
             }
         }
     }
 
     func stop() {
-        guard let s = stream else { return }
-        stream = nil
-        tap?.stop(); tap = nil
+        let (s, t) = takeStreamAndTap()
+        guard let s = s else { return }
+        t?.stop()
         s.stopCapture { [weak self] _ in self?.finish() }
     }
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {
-        self.stream = nil
-        tap?.stop(); tap = nil
+        takeStreamAndTap().tap?.stop()
         finish()
+    }
+
+    /// Stop (main) and an error stop (ScreenCaptureKit's thread) can race: only one of them gets the stream and tap.
+    private func takeStreamAndTap() -> (stream: SCStream?, tap: SystemAudioTap?) {
+        queue.sync {
+            defer { stream = nil; tap = nil }
+            return (stream, tap)
+        }
     }
 
     /// Pauses or resumes: nothing is written while paused, and the movie continues without a gap afterwards.
