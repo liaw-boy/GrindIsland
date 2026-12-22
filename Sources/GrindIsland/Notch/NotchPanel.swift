@@ -129,7 +129,10 @@ public final class NotchPanel: NSPanel {
         expansionObserver = geom.$isExpanded
             .removeDuplicates()
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] expanded in self?.watchPointer(whileExpanded: expanded) }
+            .sink { [weak self] expanded in
+                self?.watchPointer(whileExpanded: expanded)
+                if !expanded { NoticeCenter.shared.islandClosed() }
+            }
     }
 
     private var expansionObserver: AnyCancellable?

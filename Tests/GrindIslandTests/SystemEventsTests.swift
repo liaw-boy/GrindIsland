@@ -168,4 +168,26 @@ final class NoticeDurationTests: XCTestCase {
     func testLineBreaksBecomeSpaces() {
         XCTAssertEqual(NoticeCenter.oneLine("Team sync\r\nRoom 3\n\nLaptop"), "Team sync Room 3 Laptop")
     }
+
+    private func wait(_ seconds: TimeInterval) { RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds)) }
+
+    func testFailureWaitsForTheIslandToClose() {
+        let center = NoticeCenter()
+        var open = true
+        center.islandOpen = { open }
+        var failure = notice("Not saved")
+        failure.trailing = "!"
+        center.post(failure, seconds: 0.2)
+        wait(0.5)
+        XCTAssertNotNil(center.current, "nobody could see it yet")
+        open = false
+        center.islandClosed()
+        wait(0.5)
+        XCTAssertNil(center.current)
+
+        open = true
+        center.post(notice("Done"), seconds: 0.2)
+        wait(0.5)
+        XCTAssertNil(center.current, "other notices do not pop up late")
+    }
 }

@@ -19,6 +19,8 @@ struct IslandNotice: Equatable {
     var earbuds: Earbuds? = nil
     /// `detail` is only a glimpse of a longer text (what was copied): cut short with …, no scrolling, no longer stay.
     var isPreview = false
+    /// Something failed: the user must get to see it.
+    var isProblem: Bool { trailing == "!" }
 
     struct Earbuds: Equatable {
         var buds: Int?          // nil until the earbuds report it (the ring stays empty)
@@ -133,6 +135,9 @@ final class NoticeCenter: ObservableObject {
     static let shared = NoticeCenter()
     @Published private(set) var current: IslandNotice?
     private var hideTimer: Timer?
+    private var time: TimeInterval = 0   // how long `current` stays
+    /// Some display's island is open: notices only show on a collapsed one.
+    var islandOpen: () -> Bool = { NotchGeometry.all.allObjects.contains { $0.isExpanded } }
 
     /// Ends the notice showing now (if any).
     func dismiss() {
@@ -170,10 +175,24 @@ final class NoticeCenter: ObservableObject {
             var notice = notice
             notice.detail = Self.oneLine(notice.detail)
             current = notice
-            hideTimer?.invalidate()
             // While recording a notice covers the pause / stop buttons: never longer than asked for.
-            let time = ScreenRecorder.shared.recording ? seconds : Self.duration(notice, seconds: seconds)
-            hideTimer = Timer.commonModeTimer(interval: time, repeats: false) { [weak self] _ in self?.current = nil }
+            time = ScreenRecorder.shared.recording ? seconds : Self.duration(notice, seconds: seconds)
+            hide(after: time)
+        }
+    }
+
+    /// An island closed and its notice row appears only now: give the text its full time from here.
+    func islandClosed() {
+        guard let current, current.meter == nil, !current.isPreview else { return }
+        hide(after: time)
+    }
+
+    private func hide(after seconds: TimeInterval) {
+        hideTimer?.invalidate()
+        hideTimer = Timer.commonModeTimer(interval: seconds, repeats: false) { [weak self] _ in
+            guard let self else { return }
+            // A failure nobody could see yet waits for the island to close.
+            if current?.isProblem == true, islandOpen() { hide(after: 1) } else { current = nil }
         }
     }
 }
