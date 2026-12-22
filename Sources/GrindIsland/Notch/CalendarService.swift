@@ -350,9 +350,10 @@ final class CalendarService: ObservableObject {
         items.first { $0.start.timeIntervalSince(now) <= leadSeconds && now.timeIntervalSince($0.start) <= graceSeconds && $0.end > now }
     }
 
-    /// "8 分鐘後" / "進行中"; `short` ("8 分") for the island's narrow wing.
+    /// "8 分鐘後" / "2 小時 31 分後" / "進行中"; `short` ("8 分") for the island's narrow wing.
     static func countdown(to start: Date, now: Date, short: Bool = false) -> String {
         let m = Int((start.timeIntervalSince(now) / 60).rounded(.up))
+        if m >= 60, !short { return String(localized: "\(m / 60) 小時 \(m % 60) 分後") }
         return m <= 0 ? String(localized: "進行中") : short ? String(localized: "\(m) 分") : String(localized: "\(m) 分鐘後")
     }
 
@@ -631,7 +632,7 @@ struct MiniMonth: View {
                 .background(Circle().fill(today ? Color.red : selected ? Color.white.opacity(0.9) : .clear).frame(width: 17, height: 17))
                 .overlay(alignment: .bottom) {
                     if cal.busyDays.contains(day) && !today && !selected {
-                        Circle().fill(Color.white.opacity(0.5)).frame(width: 2.5, height: 2.5).offset(y: 2.5)
+                        Circle().fill(Color.white.opacity(0.5)).frame(width: 2.5, height: 2.5)   // inside its own cell: lower, it reads as the day below
                     }
                 }
                 .frame(maxWidth: .infinity).contentShape(Rectangle())

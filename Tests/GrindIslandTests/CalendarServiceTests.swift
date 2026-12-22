@@ -19,6 +19,8 @@ final class CalendarServiceTests: XCTestCase {
 
     func testCountdown() {
         XCTAssertEqual(CalendarService.countdown(to: now.addingTimeInterval(7.5 * 60), now: now), "8 分鐘後")
+        XCTAssertEqual(CalendarService.countdown(to: now.addingTimeInterval(59 * 60), now: now), "59 分鐘後")
+        XCTAssertEqual(CalendarService.countdown(to: now.addingTimeInterval(151 * 60), now: now), "2 小時 31 分後")
         XCTAssertEqual(CalendarService.countdown(to: now.addingTimeInterval(-10), now: now), "進行中")
     }
 
