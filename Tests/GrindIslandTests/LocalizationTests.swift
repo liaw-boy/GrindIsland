@@ -31,6 +31,18 @@ final class LocalizationTests: XCTestCase {
         }
     }
 
+    /// A name that does not fit its button shrinks, and then the buttons of one row have different text sizes.
+    func testControlNamesFitTheirButtons() throws {
+        let table = try english()
+        let room = ControlsView.tileWidth - 4
+        for key in ["全螢幕截圖", "選取截圖", "擷取文字", "螢幕錄影（按鈕）", "靜音", "已靜音", "睡眠", "鎖定螢幕（按鈕）", "保持喚醒（按鈕）", "喚醒中", "退出磁碟（按鈕）"] {
+            for name in [key.replacingOccurrences(of: "（按鈕）", with: ""), try XCTUnwrap(table[key], key)] {
+                let width = (name as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: ControlsView.tileFont, weight: .semibold)]).width
+                XCTAssertLessThanOrEqual(width, room, name)
+            }
+        }
+    }
+
     func testEverySettingsPageHasEnglish() throws {
         let table = try english()
         for page in SettingsView.Page.allCases { XCTAssertNotNil(table[page.rawValue], page.rawValue) }

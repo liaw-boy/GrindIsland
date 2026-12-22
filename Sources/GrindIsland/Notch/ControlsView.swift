@@ -60,10 +60,10 @@ struct ControlsView: View {
               }
               GridRow {
                 tile("moon.zzz.fill", String(localized: "睡眠"), tint: .indigo) { Self.sleepMac() }
-                tile("lock.fill", String(localized: "鎖定螢幕"), tint: .mint) { Self.lockScreen() }
-                tile(awake.isOn ? "cup.and.saucer.fill" : "cup.and.saucer", awake.isOn ? String(localized: "喚醒中") : String(localized: "保持喚醒"),
+                tile("lock.fill", String(localized: "鎖定螢幕（按鈕）", defaultValue: "鎖定螢幕"), tint: .mint) { Self.lockScreen() }
+                tile(awake.isOn ? "cup.and.saucer.fill" : "cup.and.saucer", awake.isOn ? String(localized: "喚醒中") : String(localized: "保持喚醒（按鈕）", defaultValue: "保持喚醒"),
                      tint: .yellow, on: awake.isOn) { awake.toggle() }
-                tile("eject.fill", ejectNote ?? String(localized: "退出磁碟"), tint: .cyan) {
+                tile("eject.fill", ejectNote ?? String(localized: "退出磁碟（按鈕）", defaultValue: "退出磁碟"), tint: .cyan) {
                     // Read now, not the list from up to a second ago: a disk plugged in since must not be ejected
                     // unasked. Several disks: choose; exactly one (or none, which says so): eject it at once.
                     let now = Self.ejectableVolumes()
@@ -138,10 +138,11 @@ struct ControlsView: View {
             VStack(spacing: 3) {
                 Image(systemName: icon).font(.system(size: 13.5, weight: .semibold))
                     .foregroundColor(on ? .white : tint)
+                    .frame(height: 17)   // symbols differ in height: the names stay on one line
                     .symbolEffect(.pulse, options: .repeating, isActive: on && icon == "stop.fill")
-                Text(title).font(.system(size: 9.5, weight: .semibold)).monospacedDigit()
+                Text(title).font(.system(size: Self.tileFont, weight: .semibold)).monospacedDigit()
                     .foregroundColor(.white.opacity(on ? 1 : 0.8)).lineLimit(1)
-                    .minimumScaleFactor(0.7).padding(.horizontal, 2)   // English names are longer
+                    .minimumScaleFactor(0.7).padding(.horizontal, 2)   // for a passing status only: names must fit (LocalizationTests)
             }
             .frame(width: Self.tileWidth, height: 42)
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(on ? tint.opacity(0.85) : Color.white.opacity(0.08)))
@@ -149,6 +150,7 @@ struct ControlsView: View {
     }
 
     static let tileWidth: CGFloat = 52
+    static let tileFont: CGFloat = 9.5
     static let columns = 5
 
     /// Locks the screen with the system's own ⌃⌘Q (posting keys needs the Accessibility permission).

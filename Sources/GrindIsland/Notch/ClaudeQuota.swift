@@ -440,7 +440,7 @@ struct QuotaPageView: View {
         return VStack(spacing: 1) {
             HStack(spacing: 4) {
                 Text(l.label).font(.system(size: 9, weight: .medium)).foregroundColor(.white.opacity(0.6))
-                    .lineLimit(1).minimumScaleFactor(0.75)
+                    .lineLimit(1).truncationMode(.middle)   // never smaller than the other rows
                 Spacer(minLength: 2)
                 Text("\(used)%").font(.system(size: 9.5, weight: .semibold)).monospacedDigit().foregroundColor(.white)
                 if let out = AIUsage.runsOut(used: l.usedPercent, resetsAt: l.resetsAt, period: l.periodSeconds, now: now) {

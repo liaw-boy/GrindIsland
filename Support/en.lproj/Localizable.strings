@@ -114,7 +114,8 @@
 "%lld 個使用中" = "%lld in use";
 "%lld 個磁碟，可以拔除了" = "Safe to unplug: %lld";
 "保持喚醒" = "Keep Awake";
-"全螢幕截圖" = "Full Screen";
+"保持喚醒（按鈕）" = "Awake";
+"全螢幕截圖" = "Screen";
 "喚醒中" = "Awake";
 "已退出" = "Ejected";
 "已退出 %lld 個" = "Ejected %lld";
@@ -125,10 +126,12 @@
 "無法退出" = "Couldn't Eject";
 "睡眠" = "Sleep";
 "螢幕錄影" = "Screen recording";
-"螢幕錄影（按鈕）" = "Recording";
+"螢幕錄影（按鈕）" = "Record";
 "退出磁碟" = "Eject Disk";
+"退出磁碟（按鈕）" = "Eject";
 "選取截圖" = "Selection";
 "鎖定螢幕" = "Lock Screen";
+"鎖定螢幕（按鈕）" = "Lock";
 "需要在「輔助使用」允許 GrindIsland" = "Allow GrindIsland under Accessibility first";
 "靜音" = "Mute";
 "全部退出" = "Eject All";
@@ -385,7 +388,7 @@
 "%lld 核心" = "%lld cores";
 "使用 %@ %@" = "%1$@ %2$@ used";
 "使用電池中，暫停 CPU、記憶體與網路監控。接上電源後自動顯示。" = "On battery: CPU, memory and network monitoring is paused. It returns when power is connected.";
-"可用空間" = "Free Space";
+"可用空間" = "Free";
 "已用 %lld%%" = "%lld%% used";
 "省電模式" = "Saving Power";
 "記憶體" = "Memory";

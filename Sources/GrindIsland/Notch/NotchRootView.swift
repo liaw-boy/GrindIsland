@@ -404,8 +404,7 @@ public struct NotchRootView: View {
 
     private func meetingTrailing(_ m: CalendarService.Item) -> some View {
         Text(CalendarService.countdown(to: m.start, now: calendar.now, short: true))
-            .font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundColor(m.color).lineLimit(1)
-            .minimumScaleFactor(0.55).padding(.horizontal, 5)   // English is longer than the wing
+            .modifier(WingValue(color: m.color))
             .contentTransition(.numericText(countsDown: true))
     }
 
@@ -422,8 +421,7 @@ public struct NotchRootView: View {
 
     private var timerTrailing: some View {
         Text(FocusClock.format(focus.clock.remaining(at: focus.now)))
-            .font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundColor(focus.tint)
-            .lineLimit(1).minimumScaleFactor(0.55).padding(.horizontal, geom.integrated ? 12 : 8)   // clear of the island's edge, like the ring
+            .modifier(WingValue(color: focus.tint))
             .contentTransition(.numericText(countsDown: true))
             .animation(.snappy, value: Int(focus.clock.remaining(at: focus.now)))
     }
@@ -466,8 +464,7 @@ public struct NotchRootView: View {
                 Text(n.trailing).contentTransition(.numericText())   // digits roll when the value changes
             }
         }
-        .font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundColor(n.tint).lineLimit(1)
-        .minimumScaleFactor(0.55).padding(.horizontal, geom.integrated ? 12 : 5)
+        .modifier(WingValue(color: n.tint))
     }
 
     /// The island swells a little and springs back.
@@ -943,6 +940,16 @@ struct IslandOutline: Shape {
     }
 }
 
+
+/// The value on the collapsed right wing ("24:58", "85%", "Offline"): one text size for all of them, small enough that
+/// the usual ones keep clear of the island's edge. Only a longer one shrinks.
+private struct WingValue: ViewModifier {
+    let color: Color
+    func body(content: Content) -> some View {
+        content.font(.system(size: 13, weight: .semibold)).monospacedDigit().foregroundColor(color)
+            .lineLimit(1).minimumScaleFactor(0.55).padding(.horizontal, 8)
+    }
+}
 
 /// The recording buttons on the collapsed wings. Stop looks like a camera's record key (red ring, red square inside;
 /// the ring breathes while recording); pause is quiet, and once paused turns orange like the "已暫停" text.
