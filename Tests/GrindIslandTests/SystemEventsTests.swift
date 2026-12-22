@@ -91,6 +91,41 @@ final class SystemEventsTests: XCTestCase {
         XCTAssertNil(VolumeMonitor.productID(json: Data(noCharge.utf8), name: "Other"))
         XCTAssertEqual(VolumeMonitor.symbol("no.such.symbol.x", else: "headphones"), "headphones")
     }
+
+    func testEarbudSymbolsFromSystemTypes() {
+        let types: [[String: Any]] = [
+            ["UTTypeIdentifier": "demo.buds", "UTTypeTagSpecification": ["public.bluetooth-vendor-product-id": "76:1"],
+             "UTTypeIcons": ["UTTypeSymbolName": "demo", "UTTypeSymbolVariantNames": ["left": "demo.l", "right": "demo.r", "chargingcase": "demo.case"]]],
+            ["UTTypeIdentifier": "demo.buds-2", "UTTypeConformsTo": ["demo.none", "demo.buds"],
+             "UTTypeTagSpecification": ["public.bluetooth-vendor-product-id": ["76:2", "76:3", "99:4", "76:x"]]],
+            ["UTTypeIdentifier": "demo.loop", "UTTypeConformsTo": "demo.loop", "UTTypeTagSpecification": ["public.bluetooth-vendor-product-id": "76:5"]],
+        ]
+        let m = VolumeMonitor.models(types: types)
+        XCTAssertEqual(m[1], .init(icon: "demo", left: "demo.l", right: "demo.r", caseIcon: "demo.case"))
+        XCTAssertEqual(m[2], m[1], "symbols of the type it conforms to")
+        XCTAssertEqual(m.keys.sorted(), [1, 2, 3], "other makers, bad numbers and types without symbols are left out")
+    }
+
+    func testSymbolsMissingFromTheSystemComeFromTheList() {
+        let system = VolumeMonitor.EarbudModel(icon: "new", left: "new.l", right: "gone.r")
+        let listed = VolumeMonitor.EarbudModel(icon: "old", left: "old.l", right: "old.r", caseIcon: "old.case")
+        func merged(_ s: VolumeMonitor.EarbudModel?, _ l: VolumeMonitor.EarbudModel?) -> VolumeMonitor.EarbudModel? {
+            VolumeMonitor.merged(system: s, listed: l) { !$0.hasPrefix("gone") }
+        }
+        XCTAssertEqual(merged(system, listed), .init(icon: "new", left: "new.l", right: "old.r", caseIcon: "old.case"))
+        XCTAssertEqual(merged(system, nil), .init(icon: "new", left: "new.l", right: "new"), "no such side: the pair")
+        XCTAssertEqual(merged(nil, listed), listed)
+        XCTAssertNil(merged(.init(icon: "gone"), nil))
+    }
+
+    func testOtherMakersProductIDIsNotAnAppleModel() {
+        func json(_ vendor: String) -> Data {
+            Data(#"{"SPBluetoothDataType":[{"device_connected":[{"Demo Buds":{"device_vendorID":"\#(vendor)","device_productID":"0x2013","device_batteryLevelLeft":"80%"}}]}]}"#.utf8)
+        }
+        XCTAssertEqual(VolumeMonitor.productID(json: json("0x004C"), name: "Demo Buds"), 0x2013)
+        XCTAssertNil(VolumeMonitor.productID(json: json("0x1234"), name: "Demo Buds"))
+        XCTAssertNil(VolumeMonitor.budBattery(json: json("0x1234"), name: "Demo Buds")?.productID)
+    }
 }
 
 final class SingleEarbudTests: XCTestCase {

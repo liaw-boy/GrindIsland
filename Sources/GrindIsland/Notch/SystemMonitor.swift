@@ -405,12 +405,12 @@ final class BatteryStatus: ObservableObject {
         if let m = mac { out.append(Ring(icon: "laptopcomputer", level: m.percent, charging: m.charging)) }
         if let b = buds {
             let model = b.productID.flatMap { VolumeMonitor.model(productID: $0) }
-            let pair = model?.icon ?? "airpods"
+            let pair = model ?? .init(icon: "airpods")
             if let l = b.left, let r = b.right, abs(l - r) <= 10 {
-                out.append(Ring(icon: pair, level: min(l, r)))
+                out.append(Ring(icon: pair.icon, level: min(l, r)))
             } else if b.left != nil || b.right != nil {
-                if let l = b.left { out.append(Ring(icon: VolumeMonitor.singleIcon(pair, side: "left"), level: l)) }
-                if let r = b.right { out.append(Ring(icon: VolumeMonitor.singleIcon(pair, side: "right"), level: r)) }
+                if let l = b.left { out.append(Ring(icon: pair.left, level: l)) }
+                if let r = b.right { out.append(Ring(icon: pair.right, level: r)) }
             } else if let m = b.main {
                 out.append(Ring(icon: model?.icon ?? "headphones", level: m))
             }

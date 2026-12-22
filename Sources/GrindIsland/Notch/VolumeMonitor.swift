@@ -103,9 +103,16 @@ final class VolumeMonitor {
         func norm(_ s: String) -> String { s.replacingOccurrences(of: "’", with: "'").replacingOccurrences(of: "‘", with: "'") }
         for dev in sections.flatMap({ ($0["device_connected"] as? [[String: Any]]) ?? [] }).flatMap({ $0 })
         where norm(dev.key) == norm(name) {
-            if let s = (dev.value as? [String: Any])?["device_productID"] as? String { return Int(s.replacingOccurrences(of: "0x", with: ""), radix: 16) }
+            if let d = dev.value as? [String: Any], let pid = appleProductID(d) { return pid }
         }
         return nil
+    }
+
+    /// The product ID of an Apple / Beats device; nil for other makers, whose numbers mean other products.
+    private static func appleProductID(_ d: [String: Any]) -> Int? {
+        func hex(_ key: String) -> Int? { (d[key] as? String).flatMap { Int($0.replacingOccurrences(of: "0x", with: ""), radix: 16) } }
+        if let vendor = hex("device_vendorID"), vendor != 0x004C { return nil }
+        return hex("device_productID")
     }
 
     struct BudBattery: Equatable {
@@ -131,10 +138,9 @@ final class VolumeMonitor {
             return n
         }
         func battery(_ d: [String: Any]) -> BudBattery? {
-            let pid = (d["device_productID"] as? String).flatMap { Int($0.replacingOccurrences(of: "0x", with: ""), radix: 16) }
             let b = BudBattery(left: level(d, "device_batteryLevelLeft"), right: level(d, "device_batteryLevelRight"),
                                case_: level(d, "device_batteryLevelCase"), main: level(d, "device_batteryLevelMain"),
-                               productID: pid)
+                               productID: appleProductID(d))
             return b.buds == nil ? nil : b
         }
         // Names can differ in quote style between Core Audio and Bluetooth (’ vs ').
@@ -206,6 +212,7 @@ final class VolumeMonitor {
     static func deviceNotice(name: String, transport: UInt32, battery: BudBattery? = nil) -> IslandNotice {
         let shown = String(name.replacingOccurrences(of: "\n", with: " ").prefix(40))
         let lower = shown.lowercased()
+        let known = battery?.productID.flatMap { model(productID: $0) }
         let icon: String
         switch transport {
         case kAudioDeviceTransportTypeBuiltIn: icon = "laptopcomputer"
@@ -213,7 +220,7 @@ final class VolumeMonitor {
         case kAudioDeviceTransportTypeAirPlay: icon = "airplayaudio"
         default:
             // The model from its product ID when known; otherwise a guess from the name (which people rename).
-            icon = battery?.productID.flatMap { model(productID: $0)?.icon }
+            icon = known?.icon
                 ?? (lower.contains("airpods max") ? "airpods.max" : lower.contains("airpods pro") ? "airpods.pro"
                     : lower.contains("airpods") ? "airpods" : lower.contains("beats") ? "beats.headphones" : "headphones")
         }
@@ -227,18 +234,79 @@ final class VolumeMonitor {
                              trailing: builtIn ? String(localized: "喇叭") : battery?.buds.map { "\($0)%" } ?? "✓")
         let wireless = transport == kAudioDeviceTransportTypeBluetooth || transport == kAudioDeviceTransportTypeBluetoothLE
         if wireless && icon != "headphones" {
-            let caseIcon = battery?.productID.flatMap { model(productID: $0)?.caseIcon }
+            let caseIcon = known?.caseIcon
                 ?? (icon == "airpods.pro" ? "airpods.pro.chargingcase.wireless.fill" : "airpods.chargingcase.fill")
-            n.icon = side.map { symbol(Self.singleIcon(icon, side: $0), else: icon) } ?? symbol(icon, else: "headphones")
+            n.icon = side.map { symbol(($0 == "left" ? known?.left : known?.right) ?? singleIcon(icon, side: $0), else: icon) } ?? symbol(icon, else: "headphones")
             if n.icon == icon { n.icon = symbol(icon, else: "headphones") }
             n.earbuds = .init(buds: battery?.buds, caseLevel: battery?.case_, caseIcon: symbol(caseIcon, else: "airpods.chargingcase.fill"))
         }
         return n
     }
 
-    /// Apple / Beats Bluetooth product IDs → the system's own symbols for that model and its case.
-    /// shortcut: IDs from public lists of these devices; an unknown one falls back to the name guess. Add new models here.
-    static func model(productID: Int) -> (icon: String, caseIcon: String?)? {
+    /// One earbud or headphone model's symbols.
+    struct EarbudModel: Equatable {
+        var icon: String
+        var left: String, right: String
+        var caseIcon: String?
+
+        init(icon: String, left: String? = nil, right: String? = nil, caseIcon: String? = nil) {
+            self.icon = icon; self.caseIcon = caseIcon
+            self.left = left ?? singleIcon(icon, side: "left"); self.right = right ?? singleIcon(icon, side: "right")
+        }
+    }
+
+    /// The symbols macOS itself uses for that model, so models newer than this app are right too; the list below is
+    /// for systems whose own table lacks it.
+    static func model(productID: Int) -> EarbudModel? {
+        merged(system: systemModels[productID], listed: listedModel(productID: productID).map { EarbudModel(icon: $0.icon, caseIcon: $0.caseIcon) },
+               exists: { symbol($0, else: "") == $0 })
+    }
+
+    /// The system's symbols where they exist on this macOS; each one missing there comes from the list, a single
+    /// side at last from the pair.
+    static func merged(system: EarbudModel?, listed: EarbudModel?, exists: (String) -> Bool) -> EarbudModel? {
+        let known = [system, listed].compactMap { $0 }
+        guard let icon = known.map(\.icon).first(where: exists) else { return nil }
+        return EarbudModel(icon: icon, left: known.map(\.left).first(where: exists) ?? icon,
+                           right: known.map(\.right).first(where: exists) ?? icon,
+                           caseIcon: known.compactMap(\.caseIcon).first(where: exists))
+    }
+
+    /// Read once, from the type declarations inside macOS (about 30 ms).
+    private static let systemModels: [Int: EarbudModel] = {
+        let contents = URL(fileURLWithPath: "/System/Library/CoreServices/CoreTypes.bundle/Contents")
+        let parts = (try? FileManager.default.contentsOfDirectory(at: contents.appendingPathComponent("Library"), includingPropertiesForKeys: nil)) ?? []
+        let plists = [contents.appendingPathComponent("Info.plist")] + parts.map { $0.appendingPathComponent("Contents/Info.plist") }
+        return models(types: plists.flatMap { plist -> [[String: Any]] in
+            guard let data = try? Data(contentsOf: plist),
+                  let info = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else { return [] }
+            return info["UTExportedTypeDeclarations"] as? [[String: Any]] ?? []
+        })
+    }()
+
+    /// Product ID → symbols, from type declarations tagged "76:<product ID>" (76 = Apple's Bluetooth vendor ID).
+    /// A type without symbols of its own uses those of the type it conforms to (AirPods Pro 2 → AirPods Pro).
+    static func models(types: [[String: Any]]) -> [Int: EarbudModel] {
+        func strings(_ v: Any?) -> [String] { v as? [String] ?? (v as? String).map { [$0] } ?? [] }
+        let byID = Dictionary(types.compactMap { t in (t["UTTypeIdentifier"] as? String).map { ($0, t) } }, uniquingKeysWith: { a, _ in a })
+        func symbols(_ t: [String: Any], depth: Int = 0) -> EarbudModel? {
+            if let icons = t["UTTypeIcons"] as? [String: Any], let name = icons["UTTypeSymbolName"] as? String {
+                let v = icons["UTTypeSymbolVariantNames"] as? [String: String] ?? [:]
+                return EarbudModel(icon: name, left: v["left"], right: v["right"], caseIcon: v["chargingcase"])
+            }
+            guard depth < 5 else { return nil }
+            return strings(t["UTTypeConformsTo"]).lazy.compactMap { byID[$0] }.compactMap { symbols($0, depth: depth + 1) }.first
+        }
+        var out: [Int: EarbudModel] = [:]
+        for t in types {
+            let tags = strings((t["UTTypeTagSpecification"] as? [String: Any])?["public.bluetooth-vendor-product-id"])
+            for id in tags.filter({ $0.hasPrefix("76:") }).compactMap({ Int($0.dropFirst(3)) }) { out[id] = symbols(t) }
+        }
+        return out
+    }
+
+    /// Apple / Beats product IDs from public lists of these devices, for when macOS's own table has no entry.
+    private static func listedModel(productID: Int) -> (icon: String, caseIcon: String?)? {
         switch productID {
         case 0x2002: return ("airpods", "airpods.chargingcase.fill")                              // AirPods (1st gen)
         case 0x200F: return ("airpods", "airpods.chargingcase.wireless.fill")                     // AirPods (2nd gen)
