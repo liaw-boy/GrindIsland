@@ -947,7 +947,7 @@ private struct WingValue: ViewModifier {
     let color: Color
     func body(content: Content) -> some View {
         content.font(.system(size: 13, weight: .semibold)).monospacedDigit().foregroundColor(color)
-            .lineLimit(1).minimumScaleFactor(0.55).padding(.horizontal, 8)
+            .lineLimit(1).minimumScaleFactor(0.55).padding(.horizontal, 6)   // "Offline" just fits the capsule
     }
 }
 

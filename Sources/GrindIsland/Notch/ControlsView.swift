@@ -204,7 +204,7 @@ struct ControlsView: View {
                 NoticeCenter.shared.post(busy.isEmpty
                     ? IslandNotice(icon: "eject.fill", tint: .green, title: String(localized: "已退出"), detail: String(localized: "\(done) 個磁碟，可以拔除了"), trailing: "✓")
                     : IslandNotice(icon: "exclamationmark.triangle.fill", tint: .orange, title: String(localized: "無法退出"),
-                                   detail: String(localized: "\(busy.joined(separator: String(localized: "、"))) 使用中"), trailing: "\(done)/\(vols.count)"), seconds: 3.5)
+                                   detail: String(localized: "\(busy.joined(separator: String(localized: "、"))) 使用中"), trailing: "!"), seconds: 3.5)
                 result(busy.isEmpty ? String(localized: "已退出 \(done) 個") : String(localized: "\(busy.count) 個使用中"))
             }
         }

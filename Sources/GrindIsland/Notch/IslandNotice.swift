@@ -20,7 +20,7 @@ struct IslandNotice: Equatable {
     /// `detail` is only a glimpse of a longer text (what was copied): cut short with …, no scrolling, no longer stay.
     var isPreview = false
     /// Something failed: the user must get to see it.
-    var isProblem: Bool { trailing == "!" }
+    var isProblem: Bool { trailing.hasPrefix("!") }
 
     struct Earbuds: Equatable {
         var buds: Int?          // nil until the earbuds report it (the ring stays empty)
@@ -136,6 +136,7 @@ final class NoticeCenter: ObservableObject {
     @Published private(set) var current: IslandNotice?
     private var hideTimer: Timer?
     private var time: TimeInterval = 0   // how long `current` stays
+    private var held = false             // its time ran out behind an open island
     /// Some display's island is open: notices only show on a collapsed one.
     var islandOpen: () -> Bool = { NotchGeometry.all.allObjects.contains { $0.isExpanded } }
 
@@ -172,6 +173,8 @@ final class NoticeCenter: ObservableObject {
     /// Shows `notice` for `seconds` (replacing any notice already showing), longer if its text has to scroll.
     func post(_ notice: IslandNotice, seconds: TimeInterval = 4) {
         DispatchQueue.main.async { [self] in
+            // A failure still waiting to be seen is not replaced by a lesser notice, which would not be seen either.
+            if current?.isProblem == true, !notice.isProblem, islandOpen() { return }
             var notice = notice
             notice.detail = Self.oneLine(notice.detail)
             current = notice
@@ -189,10 +192,18 @@ final class NoticeCenter: ObservableObject {
 
     private func hide(after seconds: TimeInterval) {
         hideTimer?.invalidate()
+        held = false
         hideTimer = Timer.commonModeTimer(interval: seconds, repeats: false) { [weak self] _ in
             guard let self else { return }
             // A failure nobody could see yet waits for the island to close.
-            if current?.isProblem == true, islandOpen() { hide(after: 1) } else { current = nil }
+            if current?.isProblem == true, islandOpen() {
+                hide(after: 1)
+                held = true
+            } else if held {
+                hide(after: time)   // it closed a moment ago, `islandClosed` is still on its way (or its display is gone)
+            } else {
+                current = nil
+            }
         }
     }
 }

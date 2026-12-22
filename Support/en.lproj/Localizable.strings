@@ -114,7 +114,7 @@
 "%lld 個使用中" = "%lld in use";
 "%lld 個磁碟，可以拔除了" = "Safe to unplug: %lld";
 "保持喚醒" = "Keep Awake";
-"保持喚醒（按鈕）" = "Awake";
+"保持喚醒（按鈕）" = "Stay On";
 "全螢幕截圖" = "Screen";
 "喚醒中" = "Awake";
 "已退出" = "Ejected";

@@ -190,4 +190,34 @@ final class NoticeDurationTests: XCTestCase {
         wait(0.5)
         XCTAssertNil(center.current, "other notices do not pop up late")
     }
+
+    func testFailureWaitingToBeSeenIsNotReplaced() {
+        let center = NoticeCenter()
+        var open = true
+        center.islandOpen = { open }
+        var failure = notice("Not saved")
+        failure.trailing = "!"
+        center.post(failure, seconds: 0.4)
+        center.post(notice("Done"), seconds: 0.1)
+        wait(0.2)
+        XCTAssertEqual(center.current?.trailing, "!")
+        failure.detail = "Too hot"
+        failure.trailing = "!!"
+        center.post(failure, seconds: 0.4)
+        wait(0.1)
+        XCTAssertEqual(center.current?.trailing, "!!", "a newer failure does replace it")
+        wait(0.5)
+
+        // The island closed but `islandClosed` never came (its display was unplugged): still shown for its time.
+        open = false
+        wait(1.0)
+        XCTAssertNotNil(center.current)
+        wait(0.6)
+        XCTAssertNil(center.current)
+
+        center.post(failure, seconds: 0.4)
+        center.post(notice("Done"), seconds: 0.4)
+        wait(0.1)
+        XCTAssertEqual(center.current?.trailing, notice("Done").trailing, "on a closed island the newest shows")
+    }
 }
