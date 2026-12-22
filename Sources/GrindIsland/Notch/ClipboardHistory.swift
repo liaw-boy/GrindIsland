@@ -89,7 +89,7 @@ final class ClipboardHistory: ObservableObject {
         add(item.text)
         NoticeCenter.shared.post(IslandNotice(icon: "doc.on.clipboard.fill", tint: .white, title: String(localized: "已複製"),
                                               detail: String(item.text.replacingOccurrences(of: "\n", with: " ").prefix(40)),
-                                              trailing: "✓"), seconds: 1.4)
+                                              trailing: "✓", isPreview: true), seconds: 1.4)
     }
 
     func togglePin(_ item: Item) {

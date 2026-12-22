@@ -17,6 +17,8 @@ struct IslandNotice: Equatable {
     var meter: Double? = nil
     /// Earbuds: their glyph inside a battery ring, and the charging case in the right wing.
     var earbuds: Earbuds? = nil
+    /// `detail` is only a glimpse of a longer text (what was copied): cut short with …, no scrolling, no longer stay.
+    var isPreview = false
 
     struct Earbuds: Equatable {
         var buds: Int?          // nil until the earbuds report it (the ring stays empty)
@@ -137,23 +139,41 @@ final class NoticeCenter: ObservableObject {
         DispatchQueue.main.async { [self] in hideTimer?.invalidate(); current = nil }
     }
 
-    /// `seconds`, or longer when the text is wider than the narrowest row (the capsule's 260pt) and has to scroll:
-    /// `FlowingKaraokeView` waits 0.8s, then moves 34pt/s. At most 12s, for texts of any length (a meeting's title).
+    /// Room for a notice's text in the narrowest row (the capsule's).
+    static let rowWidth = NotchGeometry.capsuleNoticeWidth - 2 * NotchGeometry.capsuleNoticeSide
+
+    /// `seconds`, or longer when the text is wider than the row and has to scroll (see `FlowingKaraokeView`). At most
+    /// 12s, for texts of any length (a meeting's title).
     static func duration(_ notice: IslandNotice, seconds: TimeInterval) -> TimeInterval {
-        guard notice.meter == nil else { return seconds }
+        guard notice.meter == nil, !notice.isPreview else { return seconds }
+        let overflow = textWidth(notice) - rowWidth
+        guard overflow > 0 else { return seconds }
+        let scroll = Double(overflow + FlowingKaraokeView.fadeInset) / FlowingKaraokeView.marqueeSpeed
+        return max(seconds, min(12, FlowingKaraokeView.marqueeDelay + scroll + 1.5))
+    }
+
+    static func textWidth(_ notice: IslandNotice) -> CGFloat {
         func width(_ s: String, _ weight: NSFont.Weight) -> CGFloat {
             (s as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 11.5, weight: weight)]).width
         }
-        let overflow = width("\(notice.title):", .bold) + 5 + width(notice.detail, .medium) - 260
-        return overflow <= 0 ? seconds : max(seconds, min(12, 0.8 + Double(overflow + 14) / 34 + 1.5))
+        return width("\(notice.title):", .bold) + 5 + width(notice.detail, .medium)
+    }
+
+    /// Texts from elsewhere (a meeting's title, a copied text) can have line breaks; the row has one line.
+    static func oneLine(_ s: String) -> String {
+        s.components(separatedBy: .newlines).filter { !$0.isEmpty }.joined(separator: " ")
     }
 
     /// Shows `notice` for `seconds` (replacing any notice already showing), longer if its text has to scroll.
     func post(_ notice: IslandNotice, seconds: TimeInterval = 4) {
         DispatchQueue.main.async { [self] in
+            var notice = notice
+            notice.detail = Self.oneLine(notice.detail)
             current = notice
             hideTimer?.invalidate()
-            hideTimer = Timer.commonModeTimer(interval: Self.duration(notice, seconds: seconds), repeats: false) { [weak self] _ in self?.current = nil }
+            // While recording a notice covers the pause / stop buttons: never longer than asked for.
+            let time = ScreenRecorder.shared.recording ? seconds : Self.duration(notice, seconds: seconds)
+            hideTimer = Timer.commonModeTimer(interval: time, repeats: false) { [weak self] _ in self?.current = nil }
         }
     }
 }

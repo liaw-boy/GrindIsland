@@ -467,7 +467,7 @@ public struct NotchRootView: View {
             }
         }
         .font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundColor(n.tint).lineLimit(1)
-        .minimumScaleFactor(0.55).padding(.horizontal, 5)
+        .minimumScaleFactor(0.55).padding(.horizontal, geom.integrated ? 12 : 5)
     }
 
     /// The island swells a little and springs back.
@@ -600,7 +600,11 @@ public struct NotchRootView: View {
                         // Too long for the row: it scrolls, so what to do about it (which setting…) can be read.
                         ViewThatFits(in: .horizontal) {
                             Text(sn.detail).font(.system(size: 11.5, weight: .medium)).foregroundColor(.white).lineLimit(1)
-                            FlowingKaraokeView(text: sn.detail, progress: 1, fontSize: 11.5, glow: false, weight: .medium)
+                            if sn.isPreview {
+                                Text(sn.detail).font(.system(size: 11.5, weight: .medium)).foregroundColor(.white).lineLimit(1)
+                            } else {
+                                FlowingKaraokeView(text: sn.detail, progress: 1, fontSize: 11.5, glow: false, weight: .medium)
+                            }
                         }
                     }
                 }

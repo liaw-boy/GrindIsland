@@ -176,8 +176,9 @@ public final class NotchGeometry: ObservableObject {
     public static let capsuleSide: CGFloat = 40
     /// The same for a notice, timer, meeting or recording (a wider capsule): "24:58" and the volume icon need the room.
     public static let capsuleNoticeSide: CGFloat = 56
+    static let capsuleNoticeWidth: CGFloat = 372
     /// Width of the collapsed island while it shows one of those: the drawing and the hit area both use it.
-    public var noticeWidth: CGFloat { max(integrated ? 340 : 372, compactWidth) }
+    public var noticeWidth: CGFloat { max(integrated ? 340 : Self.capsuleNoticeWidth, compactWidth) }
     /// A little shorter than the notch, so the antialiased bottom edge never shows below it.
     public var idleHeight: CGFloat { notchHeight - 1.5 }
 

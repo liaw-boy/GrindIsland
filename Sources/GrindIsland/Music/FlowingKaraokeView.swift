@@ -40,10 +40,10 @@ public struct FlowingKaraokeView: View {
     @State private var boxW: CGFloat = 0
     @State private var startDate = Date()
 
-    private let marqueeSpeed: Double = 34   // pt per second
+    static let marqueeSpeed: Double = 34   // pt per second
     private let marqueeGap: CGFloat = 44
-    private let marqueeDelay: Double = 0.8  // pause at the start of every line
-    private let fadeInset: CGFloat = 14     // start inside the edge fade so the first characters are fully visible
+    static let marqueeDelay: Double = 0.8  // pause at the start of every line
+    static let fadeInset: CGFloat = 14     // start inside the edge fade so the first characters are fully visible
 
     private struct WKey: PreferenceKey {
         static var defaultValue: CGFloat = 0
@@ -102,7 +102,7 @@ public struct FlowingKaraokeView: View {
                         let p = progressProvider?() ?? progress
                         let elapsed = timeline.date.timeIntervalSince(startDate)
                         let travel = textW + marqueeGap
-                        let shift = CGFloat(max(elapsed - marqueeDelay, 0) * marqueeSpeed)
+                        let shift = CGFloat(max(elapsed - Self.marqueeDelay, 0) * Self.marqueeSpeed)
                             .truncatingRemainder(dividingBy: max(travel, 1))
 
                         HStack(spacing: marqueeGap) {
@@ -110,7 +110,7 @@ public struct FlowingKaraokeView: View {
                             if overflows { line(p) }   // second copy makes the loop seamless
                         }
                         .fixedSize()
-                        .offset(x: overflows ? fadeInset - shift : (centered ? (boxW - textW) / 2 : 0))
+                        .offset(x: overflows ? Self.fadeInset - shift : (centered ? (boxW - textW) / 2 : 0))
                         .opacity(textW > 0 && boxW > 0 ? 1 : 0)   // a fresh view starts unmeasured: hide it until placed, or it flashes at the left edge then jumps to centre
                     }
                 }

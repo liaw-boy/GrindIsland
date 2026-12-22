@@ -141,17 +141,31 @@ final class SingleEarbudTests: XCTestCase {
         XCTAssertEqual(both.icon, "airpods.gen3")
         XCTAssertTrue(both.detail.contains("耳機 70%"))
     }
+}
 
-    func testLongNoticeStaysUntilItHasScrolled() {
-        func seconds(_ detail: String, meter: Double? = nil) -> TimeInterval {
-            NoticeCenter.duration(IslandNotice(icon: "bell", tint: .white, title: "Title", detail: detail, trailing: "", meter: meter),
-                                  seconds: 2.5)
-        }
-        XCTAssertEqual(seconds("Short"), 2.5)
-        let long = seconds(String(repeating: "word ", count: 14))
-        XCTAssertGreaterThan(long, 2.5)
-        XCTAssertLessThan(long, 12)
-        XCTAssertEqual(seconds(String(repeating: "word ", count: 500)), 12, "never stays for minutes")
-        XCTAssertEqual(seconds(String(repeating: "word ", count: 500), meter: 0.5), 2.5, "a bar has no text to scroll")
+final class NoticeDurationTests: XCTestCase {
+    private func notice(_ detail: String, meter: Double? = nil, isPreview: Bool = false) -> IslandNotice {
+        IslandNotice(icon: "bell", tint: .white, title: "Title", detail: detail, trailing: "", meter: meter, isPreview: isPreview)
+    }
+
+    func testStaysUntilTheEndHasScrolledIntoView() {
+        XCTAssertEqual(NoticeCenter.duration(notice("Short"), seconds: 2.5), 2.5)
+        let long = notice(String(repeating: "word ", count: 14))
+        let overflow = NoticeCenter.textWidth(long) - NoticeCenter.rowWidth
+        XCTAssertGreaterThan(overflow, 0)
+        let scrolled = FlowingKaraokeView.marqueeDelay + Double(overflow) / FlowingKaraokeView.marqueeSpeed
+        XCTAssertGreaterThan(NoticeCenter.duration(long, seconds: 2.5), scrolled)
+        XCTAssertLessThan(NoticeCenter.duration(long, seconds: 2.5), scrolled + 3)
+    }
+
+    func testOnlyTextToBeReadStaysLonger() {
+        let endless = String(repeating: "word ", count: 500)
+        XCTAssertEqual(NoticeCenter.duration(notice(endless), seconds: 2.5), 12, "never stays for minutes")
+        XCTAssertEqual(NoticeCenter.duration(notice(endless, meter: 0.5), seconds: 2.5), 2.5)
+        XCTAssertEqual(NoticeCenter.duration(notice(endless, isPreview: true), seconds: 1.4), 1.4)
+    }
+
+    func testLineBreaksBecomeSpaces() {
+        XCTAssertEqual(NoticeCenter.oneLine("Team sync\r\nRoom 3\n\nLaptop"), "Team sync Room 3 Laptop")
     }
 }
