@@ -403,7 +403,7 @@ public struct NotchRootView: View {
     private func meetingTrailing(_ m: CalendarService.Item) -> some View {
         Text(CalendarService.countdown(to: m.start, now: calendar.now, short: true))
             .font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundColor(m.color).lineLimit(1)
-            .minimumScaleFactor(0.55).padding(.horizontal, 2)   // English is longer than the capsule's 40pt wing
+            .minimumScaleFactor(0.55).padding(.horizontal, 5)   // English is longer than the capsule's 40pt wing
             .contentTransition(.numericText(countsDown: true))
     }
 
@@ -464,7 +464,7 @@ public struct NotchRootView: View {
             }
         }
         .font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundColor(n.tint).lineLimit(1)
-        .minimumScaleFactor(0.55).padding(.horizontal, 2)
+        .minimumScaleFactor(0.55).padding(.horizontal, 5)
     }
 
     /// The island swells a little and springs back.
