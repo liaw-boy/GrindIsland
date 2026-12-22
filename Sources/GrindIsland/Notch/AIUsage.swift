@@ -149,7 +149,12 @@ final class AIUsage: ObservableObject {
             // Same number the card shows (rounded, 0 after a reset), so an orange 80% never folds away.
             shownPercent(l, now: now) >= 80 || runsOut(used: l.usedPercent, resetsAt: l.resetsAt, period: l.periodSeconds, now: now) != nil
         }
-        let ranked = lines.indices.filter { urgent(lines[$0]) } + lines.indices.filter { !urgent(lines[$0]) }
+        // Among the urgent ones the fullest first (equal: file order), so an 88% never folds behind an 82%.
+        let worstFirst = lines.indices.filter { urgent(lines[$0]) }.sorted {
+            let a = shownPercent(lines[$0], now: now), b = shownPercent(lines[$1], now: now)
+            return a != b ? a > b : $0 < $1
+        }
+        let ranked = worstFirst + lines.indices.filter { !urgent(lines[$0]) }
         let keep = Set(ranked.prefix(max(limit - 1, 0)))
         return (lines.indices.filter(keep.contains).map { lines[$0] }, lines.indices.filter { !keep.contains($0) }.map { lines[$0] })
     }

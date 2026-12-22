@@ -161,6 +161,14 @@ final class AIUsageExtremeTests: XCTestCase {
         XCTAssertEqual(r.hidden.map(\.id), ["b", "c", "d"])
     }
 
+    func testCardLinesFoldsTheLeastFullOfTheUrgentOnes() {
+        let now = Date(timeIntervalSinceReferenceDate: 1_000_000)
+        let ls = [line("a", 20, now: now), line("b", 85, now: now), line("c", 82, now: now), line("d", 91, now: now), line("e", 88, now: now)]
+        let r = AIUsage.cardLines(ls, limit: 4, now: now)
+        XCTAssertEqual(r.shown.map(\.id), ["b", "d", "e"], "88% must not hide behind 82%; file order is kept")
+        XCTAssertEqual(r.hidden.map(\.id), ["a", "c"])
+    }
+
     func testCardLinesIgnoresWindowsThatAlreadyReset() {
         let now = Date(timeIntervalSinceReferenceDate: 1_000_000)
         // 95% but the reset has passed: the card shows it as 0%, so it is not urgent.
