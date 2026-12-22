@@ -33,4 +33,7 @@ for z in dist/GrindIsland-*.zip; do
 done
 echo
 echo "Ready in dist/. To publish (after review):"
-echo "  gh release create v$VERSION dist/GrindIsland-$VERSION.zip dist/appcast.xml --repo $REPO --title \"GrindIsland $VERSION\""
+echo "  1. commit and push Support/Info.plist (version $VERSION, build $BUILD)"
+deltas=
+for d in dist/GrindIsland"$BUILD"-*.delta; do [ -e "$d" ] && deltas="$deltas $d"; done
+echo "  2. gh release create v$VERSION dist/GrindIsland-$VERSION.zip$deltas dist/appcast.xml --repo $REPO --title \"GrindIsland $VERSION\""
