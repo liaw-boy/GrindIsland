@@ -101,7 +101,7 @@ public final class NotchGeometry: ObservableObject {
     @Published public var realNotchSize: CGSize = CGSize(width: 220, height: 38)
     @Published public var realNotchDX: CGFloat = 0
     @Published public var compactWidth: CGFloat = 280
-    /// The collapsed island shows a notice / timer / meeting (drawn at least 340 wide); the hit area follows it.
+    /// The collapsed island shows a notice / timer / meeting (drawn `noticeWidth` wide); the hit area follows it.
     public var wideBar = false
     /// A page the island should open on (set by things outside the view, e.g. a file drag reaching the notch).
     @Published var requestedTab: Int?
@@ -109,7 +109,7 @@ public final class NotchGeometry: ObservableObject {
     @Published var wantsShelfFiles = false
     @Published public var compactHeight: CGFloat = 66
     @Published public var expandedWidth: CGFloat = 572
-    @Published public var baseExpandedHeight: CGFloat = 172
+    @Published public var baseExpandedHeight: CGFloat = 178
     public var expandedHeight: CGFloat { baseExpandedHeight }
     /// The window is sized once for the tallest island, so it never resizes (only SwiftUI animates).
     var maxExpandedHeight: CGFloat { baseExpandedHeight }
@@ -159,8 +159,9 @@ public final class NotchGeometry: ObservableObject {
     public var topInset: CGFloat { integrated ? 0 : (hasNotch ? notchHeight + 6 : 6) }
     /// The inset while idle: a fused capsule hides inside the notch (inset 0) and grows out of it from there.
     public func insetTop(idle: Bool) -> CGFloat { topInset }
-    /// Height of the expanded island's top bar (tabs and buttons): only a notch makes it taller than it needs to be.
-    public var topBarHeight: CGFloat { integrated ? notchHeight : 32 }
+    /// Height of the expanded island's top bar (tabs and buttons). The capsule's 38 keeps the first tab's highlight and
+    /// the gear clear of its round corners (`capsuleCorner`).
+    public var topBarHeight: CGFloat { integrated ? notchHeight : 38 }
     /// Space between the island's edge and its content, the same on both sides. A notch-shaped island adds 6pt of
     /// shoulder at each side.
     public var contentEdge: CGFloat { integrated ? 22 : 16 }
@@ -168,9 +169,15 @@ public final class NotchGeometry: ObservableObject {
     public static let windowExtraTop: CGFloat = 52
     /// Corner radius of the notch's lower edge (estimated by eye: Apple publishes no value). Used by the expanded fused island.
     public static let notchCorner: CGFloat = 12
+    /// Corner radius of the expanded capsule: rounder than this cuts into the top bar and the pages' lower corners.
+    public static let capsuleCorner: CGFloat = 28
     /// Width the collapsed lyric line can use (the capsule keeps the cover and the bars on the same line).
     public var compactLyricWidth: CGFloat { integrated ? compactWidth - 44 : compactWidth - 2 * NotchGeometry.capsuleSide }
     public static let capsuleSide: CGFloat = 40
+    /// The same for a notice, timer, meeting or recording (a wider capsule): "24:58" and the volume icon need the room.
+    public static let capsuleNoticeSide: CGFloat = 56
+    /// Width of the collapsed island while it shows one of those: the drawing and the hit area both use it.
+    public var noticeWidth: CGFloat { max(integrated ? 340 : 372, compactWidth) }
     /// A little shorter than the notch, so the antialiased bottom edge never shows below it.
     public var idleHeight: CGFloat { notchHeight - 1.5 }
 
@@ -218,6 +225,6 @@ public final class NotchGeometry: ObservableObject {
         // 540pt of content in both layouts: the notch shape adds a 6pt shoulder at each side (so +12pt of frame).
         // Only the notch layout reserves the notch's height for the top bar.
         expandedWidth = integrated ? 584 : 572
-        baseExpandedHeight = integrated ? 178 : 172
+        baseExpandedHeight = 178
     }
 }

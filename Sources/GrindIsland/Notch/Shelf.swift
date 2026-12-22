@@ -344,7 +344,7 @@ struct ShelfPage: View {
                     if options.count > 1 {
                         // Bound to what is shown: a side turned off in settings falls back to 檔案, selected too.
                         IslandSegmented(selection: Binding(get: { shown }, set: { side = $0 }), options: options, compact: true)
-                            .frame(width: CGFloat(options.count) * 60)
+                            .frame(width: CGFloat(options.count) * 72)   // fits "Screenshots"
                     }
                 }
                 .padding(.bottom, 10)   // the same air below as the page has elsewhere

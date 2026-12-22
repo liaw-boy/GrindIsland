@@ -28,7 +28,7 @@ public struct NotchRootView: View {
     public init() {}
 
     public var body: some View {
-        let compactW: CGFloat = noticeKind != 0 ? max(340, geom.compactWidth) : geom.compactWidth
+        let compactW: CGFloat = noticeKind != 0 ? geom.noticeWidth : geom.compactWidth
         // Nothing playing and nothing needing attention ("idle"): no island content at all. When the pointer comes
         // near the notch only a rim swells out around it (no music view); a click then opens the island.
         let idle = !presence.isActive && !geom.isExpanded
@@ -46,7 +46,8 @@ public struct NotchRootView: View {
         // when expanded, so it morphs like the iPhone's Dynamic Island.
         // The fused capsule wraps the notch with a flat top flush with the screen edge; expanded, its lower corners match the notch's.
         let radius: CGFloat = geom.notchStyle ? (geom.isExpanded ? 18 : 11.5)
-            : (geom.attached ? (geom.isExpanded ? NotchGeometry.notchCorner : min(28, currentH / 2)) : min(44, currentH / 2))
+            : (geom.attached ? (geom.isExpanded ? NotchGeometry.notchCorner : min(28, currentH / 2))
+                : (geom.isExpanded ? NotchGeometry.capsuleCorner : min(44, currentH / 2)))
 
         VStack(spacing: 0) {
             ZStack(alignment: .top) {
@@ -333,7 +334,7 @@ public struct NotchRootView: View {
     /// round cover on the left, the lyric in the middle, the bars on the right.
     private func capsuleBar(width: CGFloat, swell: Bool) -> some View {
         let tint: Color = musicTracker.artworkTint
-        let side = NotchGeometry.capsuleSide
+        let side = noticeKind != 0 ? NotchGeometry.capsuleNoticeSide : NotchGeometry.capsuleSide
         let lyricWidth = width - 2 * side
         return HStack(spacing: 0) {
             ZStack {
@@ -363,6 +364,7 @@ public struct NotchRootView: View {
             ZStack {
                 // compactLyricRows pads 22pt on each side, so hand it 44pt more than the room it really has.
                 compactLyricRows(width: lyricWidth + 44, tint: tint, lineIndex: lyricService.compactLineIndex)
+                    .padding(.horizontal, -22)   // the same for texts without a fixed width (notices)
                     .id(lyricRowID)
                     .transition(.asymmetric(
                         insertion: .lyricSlide(y: 10).animation(.easeInOut(duration: 0.34)),
@@ -403,7 +405,7 @@ public struct NotchRootView: View {
     private func meetingTrailing(_ m: CalendarService.Item) -> some View {
         Text(CalendarService.countdown(to: m.start, now: calendar.now, short: true))
             .font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundColor(m.color).lineLimit(1)
-            .minimumScaleFactor(0.55).padding(.horizontal, 5)   // English is longer than the capsule's 40pt wing
+            .minimumScaleFactor(0.55).padding(.horizontal, 5)   // English is longer than the wing
             .contentTransition(.numericText(countsDown: true))
     }
 
@@ -593,7 +595,12 @@ public struct NotchRootView: View {
                 } else {
                     HStack(spacing: 5) {
                         Text("\(sn.title):").font(.system(size: 11.5, weight: .bold)).foregroundColor(sn.tint)
-                        Text(sn.detail).font(.system(size: 11.5, weight: .medium)).foregroundColor(.white).lineLimit(1)
+                            .lineLimit(1).fixedSize()
+                        // Too long for the row: it scrolls, so what to do about it (which setting…) can be read.
+                        ViewThatFits(in: .horizontal) {
+                            Text(sn.detail).font(.system(size: 11.5, weight: .medium)).foregroundColor(.white).lineLimit(1)
+                            FlowingKaraokeView(text: sn.detail, progress: 1, fontSize: 11.5, glow: false, weight: .medium)
+                        }
                     }
                 }
             } else if noticeKind == 5 {

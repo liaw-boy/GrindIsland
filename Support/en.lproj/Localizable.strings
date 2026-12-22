@@ -215,7 +215,7 @@
 "行事曆分頁、會議提醒、新增行程" = "Calendar tab, meeting alerts, adding events";
 "行事曆分頁的提醒事項" = "Reminders on the Calendar tab";
 "輔助使用" = "Accessibility";
-"到「系統設定 › 隱私權與安全性 › 螢幕與系統錄音」允許 GrindIsland" = "Allow GrindIsland in System Settings › Privacy & Security › Screen & System Audio Recording";
+"到「系統設定 › 隱私權與安全性 › 螢幕與系統錄音」允許 GrindIsland" = "Allow it in Privacy & Security › Screen & System Audio Recording";
 "寫入影片時發生錯誤（磁碟空間不足？）" = "Writing the movie failed (disk full?)";
 "截圖 %@.png" = "Screenshot %@.png";
 "無法錄影" = "Couldn't Record";

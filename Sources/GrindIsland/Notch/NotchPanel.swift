@@ -38,7 +38,7 @@ public final class NotchHostingView<Content: View>: NSHostingView<Content> {
         if idle && !geom.pointerNear { return nil }
         // Hit area = the island without its hover swell: the swell is only a cue, and grows over what is just below
         // (e.g. a browser tab's close button), so clicks there must still reach it.
-        let compactW = geom.wideBar ? max(340, geom.compactWidth) : geom.compactWidth
+        let compactW = geom.wideBar ? geom.noticeWidth : geom.compactWidth
         let currentW = geom.isExpanded ? geom.expandedWidth
             : (idle ? geom.idleWidth + NotchGeometry.idleRimWidth : compactW)
         let currentH = geom.isExpanded ? geom.expandedHeight
@@ -239,7 +239,7 @@ public final class NotchPanel: NSPanel {
             return
         }
         let screen = geom.screen
-        let compactW = geom.wideBar ? max(340, geom.compactWidth) : geom.compactWidth
+        let compactW = geom.wideBar ? geom.noticeWidth : geom.compactWidth
         let w = geom.isExpanded ? geom.expandedWidth : compactW
         let h = geom.isExpanded ? geom.expandedHeight : geom.compactHeight
         // Collapsed: no margin below the island, so reaching for a browser tab just under it does not swell it.
