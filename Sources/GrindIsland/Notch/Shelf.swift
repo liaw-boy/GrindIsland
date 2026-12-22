@@ -140,6 +140,7 @@ struct ShelfView: View {
                         }
                         .padding(.horizontal, 22).padding(.vertical, 10)
                     }
+                    .fadedRowEdges()
                     // A column inside the dashed frame with air above and below; with the 截圖 / 剪貼簿 switch under the
                     // page there is less height, so the buttons get a little smaller rather than touch the frame.
                     ViewThatFits(in: .vertical) {
@@ -354,3 +355,14 @@ struct ShelfPage: View {
     }
 }
 
+extension View {
+    /// Fades both ends of a sideways scrolling row, so a cut-off item reads as "more this way". Narrower than the
+    /// row's own 22pt padding: the first and last items are never dimmed.
+    func fadedRowEdges() -> some View {
+        mask(HStack(spacing: 0) {
+            LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing).frame(width: 18)
+            Color.black
+            LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: 18)
+        })
+    }
+}

@@ -186,6 +186,7 @@ struct ScreenshotView: View {
                     HStack(spacing: 10) { ForEach(shelf.shots) { tile($0) } }
                         .padding(.horizontal, 22).padding(.vertical, 8)
                 }
+                .fadedRowEdges()
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

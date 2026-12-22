@@ -11,7 +11,7 @@ public struct TrackInfo: Equatable, Sendable {
     public var isPlaying: Bool
 
     public init(
-        title: String = "No Track Playing",
+        title: String = String(localized: "未在播放"),
         artist: String = "Apple Music",
         duration: Double = 0.0,
         position: Double = 0.0,
@@ -118,7 +118,7 @@ public final class MusicTracker: ObservableObject, @unchecked Sendable {
 
     /// Moves this song's lyrics earlier (positive) or later; remembered for the song.
     func nudgeSongOffset(by delta: Double) {
-        guard hasTrack else { return }   // not stored under the "No Track Playing" placeholder
+        guard hasTrack else { return }   // not stored under the "未在播放" placeholder
         songOffset = LyricOffsets.shared.set(songOffset + delta, title: currentTrack.title, artist: currentTrack.artist)
     }
 

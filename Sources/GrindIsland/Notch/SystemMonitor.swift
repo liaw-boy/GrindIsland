@@ -282,10 +282,12 @@ struct SystemPageView: View {
             if !rings.isEmpty {
                 ringGrid(rings, size: 28)
                     .padding(.horizontal, 8).padding(.vertical, 7)
+                    .frame(maxHeight: .infinity)   // as tall as the cards
                     .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Color.white.opacity(0.055)))
                     .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).stroke(Color.white.opacity(0.06), lineWidth: 0.5))
             }
         }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private func card<G: View>(_ title: LocalizedStringKey, _ icon: String, _ tint: Color, value: String, unit: String, caption: LocalizedStringKey,
@@ -296,6 +298,7 @@ struct SystemPageView: View {
                 Text(title).font(.system(size: 9.5, weight: .semibold)).textCase(.uppercase)
             }
             .foregroundColor(tint)
+            .frame(height: 12)   // symbols differ in height: without this the cards do too
             .lineLimit(1).minimumScaleFactor(0.7)   // narrow cards: shrink the title, never wrap it
             // One line whatever the number: a long one shrinks instead of wrapping and stretching the card.
             HStack(alignment: .firstTextBaseline, spacing: 2) {
