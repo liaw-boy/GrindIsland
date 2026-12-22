@@ -87,7 +87,7 @@ final class ClipboardHistory: ObservableObject {
         pb.setString(item.text, forType: .string)
         ownChange = pb.changeCount
         add(item.text)
-        NoticeCenter.shared.post(IslandNotice(icon: "doc.on.clipboard.fill", tint: .white, title: "已複製",
+        NoticeCenter.shared.post(IslandNotice(icon: "doc.on.clipboard.fill", tint: .white, title: String(localized: "已複製"),
                                               detail: String(item.text.replacingOccurrences(of: "\n", with: " ").prefix(40)),
                                               trailing: "✓"), seconds: 1.4)
     }
@@ -123,7 +123,7 @@ struct ClipboardView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func note(_ t: String) -> some View {
+    private func note(_ t: LocalizedStringKey) -> some View {
         VStack(spacing: 6) {
             Image(systemName: "doc.on.clipboard").font(.system(size: 22)).foregroundColor(.white.opacity(0.5))
             Text(t).font(.system(size: 11)).foregroundColor(.white.opacity(0.55)).multilineTextAlignment(.center)
@@ -155,7 +155,7 @@ struct ClipboardView: View {
         .help("點一下複製")
     }
 
-    private func iconButton(_ icon: String, _ label: String, _ action: @escaping () -> Void) -> some View {
+    private func iconButton(_ icon: String, _ label: LocalizedStringKey, _ action: @escaping () -> Void) -> some View {
         Image(systemName: icon).font(.system(size: 10, weight: .semibold)).foregroundColor(.white.opacity(0.8))
             .frame(width: 20, height: 20).background(Circle().fill(Color.white.opacity(0.1))).contentShape(Circle())
             .onTapGesture(perform: action).help(label)

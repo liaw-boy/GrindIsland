@@ -51,9 +51,9 @@ final class TextGrabber {
 
     static func notice(for text: String) -> IslandNotice {
         guard !text.isEmpty else {
-            return IslandNotice(icon: "text.viewfinder", tint: .orange, title: "擷取文字", detail: "這個範圍裡沒有找到文字", trailing: "0")
+            return IslandNotice(icon: "text.viewfinder", tint: .orange, title: String(localized: "擷取文字"), detail: String(localized: "這個範圍裡沒有找到文字"), trailing: "0")
         }
         let preview = String(text.replacingOccurrences(of: "\n", with: " ").prefix(40))
-        return IslandNotice(icon: "text.viewfinder", tint: .green, title: "已複製文字", detail: preview, trailing: "\(text.count) 字")
+        return IslandNotice(icon: "text.viewfinder", tint: .green, title: String(localized: "已複製文字"), detail: preview, trailing: String(localized: "\(text.count) 字"))
     }
 }

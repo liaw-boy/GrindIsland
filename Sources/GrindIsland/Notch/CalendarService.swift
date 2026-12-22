@@ -85,8 +85,8 @@ final class CalendarService: ObservableObject {
 
     /// A save the Calendar store refused (a read-only calendar, an account offline): say so instead of doing nothing.
     private static func cannotSave() {
-        NoticeCenter.shared.post(IslandNotice(icon: "exclamationmark.triangle.fill", tint: .orange, title: "無法儲存",
-                                              detail: "行事曆或提醒事項拒絕了這項變更", trailing: "!"), seconds: 4)
+        NoticeCenter.shared.post(IslandNotice(icon: "exclamationmark.triangle.fill", tint: .orange, title: String(localized: "無法儲存"),
+                                              detail: String(localized: "行事曆或提醒事項拒絕了這項變更"), trailing: "!"), seconds: 4)
     }
 
     /// Marks a reminder done in the Reminders app.
@@ -108,7 +108,7 @@ final class CalendarService: ObservableObject {
             let todos = (found ?? []).compactMap { r -> Todo? in
                 let comps = r.dueDateComponents
                 guard let due = comps.flatMap({ cal.date(from: $0) }) else { return nil }
-                let base = Todo(id: r.calendarItemIdentifier, title: r.title ?? "（無標題）", due: due,
+                let base = Todo(id: r.calendarItemIdentifier, title: r.title ?? String(localized: "（無標題）"), due: due,
                                 color: Color(nsColor: r.calendar?.color ?? .systemOrange), hasTime: comps?.hour != nil)
                 if Self.isDue(due, on: day, isToday: isToday, calendar: cal) { return base }
                 guard let rule = Self.repeatRule(r), Self.occurs(on: day, first: due, rule: rule, calendar: cal) else { return nil }
@@ -308,7 +308,7 @@ final class CalendarService: ObservableObject {
     }
 
     private static func item(_ e: EKEvent) -> Item {
-        Item(id: e.calendarItemIdentifier + "\(e.startDate.timeIntervalSince1970)", title: e.title ?? "（無標題）",
+        Item(id: e.calendarItemIdentifier + "\(e.startDate.timeIntervalSince1970)", title: e.title ?? String(localized: "（無標題）"),
              start: e.startDate, end: e.endDate,
              color: Color(nsColor: e.calendar?.color ?? .systemBlue),
              joinURL: meetingLink(url: e.url, location: e.location, notes: e.notes), allDay: e.isAllDay)
@@ -350,10 +350,10 @@ final class CalendarService: ObservableObject {
         items.first { $0.start.timeIntervalSince(now) <= leadSeconds && now.timeIntervalSince($0.start) <= graceSeconds && $0.end > now }
     }
 
-    /// "8 分鐘後" / "進行中".
-    static func countdown(to start: Date, now: Date) -> String {
+    /// "8 分鐘後" / "進行中"; `short` ("8 分") for the island's narrow wing.
+    static func countdown(to start: Date, now: Date, short: Bool = false) -> String {
         let m = Int((start.timeIntervalSince(now) / 60).rounded(.up))
-        return m <= 0 ? "進行中" : "\(m) 分鐘後"
+        return m <= 0 ? String(localized: "進行中") : short ? String(localized: "\(m) 分") : String(localized: "\(m) 分鐘後")
     }
 
     /// Meeting links are opened in the browser, so only plain https links are accepted.
@@ -379,8 +379,8 @@ final class CalendarService: ObservableObject {
         guard AppSettings.shared.meetingAlerts else { return }
         for i in items where !announced.contains(i.id) && i.start <= now && now.timeIntervalSince(i.start) < 60 {
             announced.insert(i.id)
-            NoticeCenter.shared.post(IslandNotice(icon: "calendar", tint: i.color, title: "會議開始",
-                                                  detail: i.title, trailing: "現在"), seconds: 6)
+            NoticeCenter.shared.post(IslandNotice(icon: "calendar", tint: i.color, title: String(localized: "會議開始"),
+                                                  detail: i.title, trailing: String(localized: "現在")), seconds: 6)
         }
     }
 }
@@ -496,8 +496,8 @@ struct CalendarPageView: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(t.title).font(.system(size: 12, weight: .semibold)).foregroundColor(.white).lineLimit(1)
                 if let d = t.due {
-                    Text(overdue ? "逾期・\(d.formatted(.dateTime.month().day()))"
-                         : (t.projected ? "重複・" : "") + (t.hasTime ? d.formatted(date: .omitted, time: .shortened) : "提醒事項"))
+                    Text(overdue ? String(localized: "逾期・\(d.formatted(.dateTime.month().day()))")
+                         : (t.projected ? String(localized: "重複・") : "") + (t.hasTime ? d.formatted(date: .omitted, time: .shortened) : String(localized: "提醒事項")))
                         .font(.system(size: 10)).monospacedDigit().foregroundColor(overdue ? .red.opacity(0.85) : .white.opacity(0.5))
                 }
             }
@@ -508,8 +508,8 @@ struct CalendarPageView: View {
     }
 
     private var dayTitle: String {
-        let f = DateFormatter(); f.locale = Locale(identifier: "zh_Hant_TW"); f.dateFormat = "M 月 d 日 EEEE"
-        return (calendar.isDateInToday(cal.selectedDay) ? "今天・" : "") + f.string(from: cal.selectedDay)
+        let f = DateFormatter(); f.setLocalizedDateFormatFromTemplate("MMMMdEEEE")
+        return (calendar.isDateInToday(cal.selectedDay) ? String(localized: "今天・") : "") + f.string(from: cal.selectedDay)
     }
 
     private func row(_ i: CalendarService.Item) -> some View {
@@ -650,14 +650,15 @@ struct MiniMonth: View {
     }
 
     private var monthTitle: String {
-        let f = DateFormatter(); f.locale = Locale(identifier: "zh_Hant_TW")
-        f.dateFormat = calendar.component(.year, from: cal.shownMonth) == calendar.component(.year, from: Date()) ? "M月" : "y年M月"
+        let f = DateFormatter()
+        let thisYear = calendar.component(.year, from: cal.shownMonth) == calendar.component(.year, from: Date())
+        f.setLocalizedDateFormatFromTemplate(thisYear ? "MMMM" : "yMMMM")
         return f.string(from: cal.shownMonth)
     }
 
     /// 日 一 二 … starting from the user's first weekday.
     private var weekdays: [String] {
-        let s = ["日", "一", "二", "三", "四", "五", "六"]
+        let s = calendar.veryShortStandaloneWeekdaySymbols
         return (0..<7).map { s[(calendar.firstWeekday - 1 + $0) % 7] }
     }
 }

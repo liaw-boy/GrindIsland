@@ -45,25 +45,25 @@ struct ControlsView: View {
             } else {
             Grid(horizontalSpacing: 6, verticalSpacing: 6) {
               GridRow {
-                tile("rectangle.inset.filled", "全螢幕截圖", tint: .white) { recorder.screenshot(.screen) }
-                tile("camera.viewfinder", "選取截圖", tint: .white) { recorder.screenshot(.pick) }
-                tile("text.viewfinder", "擷取文字", tint: .green) { TextGrabber.shared.grab() }
+                tile("rectangle.inset.filled", String(localized: "全螢幕截圖"), tint: .white) { recorder.screenshot(.screen) }
+                tile("camera.viewfinder", String(localized: "選取截圖"), tint: .white) { recorder.screenshot(.pick) }
+                tile("text.viewfinder", String(localized: "擷取文字"), tint: .green) { TextGrabber.shared.grab() }
                 if settings.screenRecording || recorder.recording {   // turned off in settings: no button that does nothing
                     tile(recorder.recording ? "stop.fill" : "record.circle", recorder.recording
-                         ? ScreenRecorder.elapsed(recorder.elapsed) : "螢幕錄影",
+                         ? ScreenRecorder.elapsed(recorder.elapsed) : String(localized: "螢幕錄影（按鈕）", defaultValue: "螢幕錄影"),
                          tint: .red, on: recorder.recording) { recorder.toggle() }
                 }
-                tile(muted ? "speaker.slash.fill" : "speaker.fill", muted ? "已靜音" : "靜音", tint: .orange, on: muted) {
+                tile(muted ? "speaker.slash.fill" : "speaker.fill", muted ? String(localized: "已靜音") : String(localized: "靜音"), tint: .orange, on: muted) {
                     guard let dev = MediaKeys.Audio.defaultOutput() else { return }
                     if MediaKeys.Audio.setMuted(dev, !muted) { muted.toggle() }
                 }
               }
               GridRow {
-                tile("moon.zzz.fill", "睡眠", tint: .indigo) { Self.sleepMac() }
-                tile("lock.fill", "鎖定螢幕", tint: .mint) { Self.lockScreen() }
-                tile(awake.isOn ? "cup.and.saucer.fill" : "cup.and.saucer", awake.isOn ? "喚醒中" : "保持喚醒",
+                tile("moon.zzz.fill", String(localized: "睡眠"), tint: .indigo) { Self.sleepMac() }
+                tile("lock.fill", String(localized: "鎖定螢幕"), tint: .mint) { Self.lockScreen() }
+                tile(awake.isOn ? "cup.and.saucer.fill" : "cup.and.saucer", awake.isOn ? String(localized: "喚醒中") : String(localized: "保持喚醒"),
                      tint: .yellow, on: awake.isOn) { awake.toggle() }
-                tile("eject.fill", ejectNote ?? "退出磁碟", tint: .cyan) {
+                tile("eject.fill", ejectNote ?? String(localized: "退出磁碟"), tint: .cyan) {
                     // Read now, not the list from up to a second ago: a disk plugged in since must not be ejected
                     // unasked. Several disks: choose; exactly one (or none, which says so): eject it at once.
                     let now = Self.ejectableVolumes()
@@ -141,6 +141,7 @@ struct ControlsView: View {
                     .symbolEffect(.pulse, options: .repeating, isActive: on && icon == "stop.fill")
                 Text(title).font(.system(size: 9.5, weight: .semibold)).monospacedDigit()
                     .foregroundColor(.white.opacity(on ? 1 : 0.8)).lineLimit(1)
+                    .minimumScaleFactor(0.7).padding(.horizontal, 2)   // English names are longer
             }
             .frame(width: Self.tileWidth, height: 42)
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(on ? tint.opacity(0.85) : Color.white.opacity(0.08)))
@@ -153,8 +154,8 @@ struct ControlsView: View {
     /// Locks the screen with the system's own ⌃⌘Q (posting keys needs the Accessibility permission).
     static func lockScreen() {
         guard AXIsProcessTrusted() else {
-            NoticeCenter.shared.post(IslandNotice(icon: "lock.fill", tint: .orange, title: "鎖定螢幕",
-                                                  detail: "需要在「輔助使用」允許 GrindIsland", trailing: "!"), seconds: 3)
+            NoticeCenter.shared.post(IslandNotice(icon: "lock.fill", tint: .orange, title: String(localized: "鎖定螢幕"),
+                                                  detail: String(localized: "需要在「輔助使用」允許 GrindIsland"), trailing: "!"), seconds: 3)
             return
         }
         let q: CGKeyCode = 12
@@ -183,8 +184,8 @@ struct ControlsView: View {
     /// Ejects `vols`; a disk in use stays and is named.
     static func eject(_ vols: [URL], result: @escaping (String) -> Void = { _ in }) {
         guard !vols.isEmpty else {
-            NoticeCenter.shared.post(IslandNotice(icon: "eject.fill", tint: .white, title: "退出磁碟", detail: "沒有外接磁碟", trailing: "0"), seconds: 2)
-            result("無外接磁碟")
+            NoticeCenter.shared.post(IslandNotice(icon: "eject.fill", tint: .white, title: String(localized: "退出磁碟"), detail: String(localized: "沒有外接磁碟"), trailing: "0"), seconds: 2)
+            result(String(localized: "無外接磁碟"))
             return
         }
         DispatchQueue.global(qos: .userInitiated).async {
@@ -199,10 +200,10 @@ struct ControlsView: View {
             let done = vols.count - busy.count
             DispatchQueue.main.async {
                 NoticeCenter.shared.post(busy.isEmpty
-                    ? IslandNotice(icon: "eject.fill", tint: .green, title: "已退出", detail: "\(done) 個磁碟，可以拔除了", trailing: "✓")
-                    : IslandNotice(icon: "exclamationmark.triangle.fill", tint: .orange, title: "無法退出",
-                                   detail: "\(busy.joined(separator: "、")) 使用中", trailing: "\(done)/\(vols.count)"), seconds: 3.5)
-                result(busy.isEmpty ? "已退出 \(done) 個" : "\(busy.count) 個使用中")
+                    ? IslandNotice(icon: "eject.fill", tint: .green, title: String(localized: "已退出"), detail: String(localized: "\(done) 個磁碟，可以拔除了"), trailing: "✓")
+                    : IslandNotice(icon: "exclamationmark.triangle.fill", tint: .orange, title: String(localized: "無法退出"),
+                                   detail: String(localized: "\(busy.joined(separator: String(localized: "、"))) 使用中"), trailing: "\(done)/\(vols.count)"), seconds: 3.5)
+                result(busy.isEmpty ? String(localized: "已退出 \(done) 個") : String(localized: "\(busy.count) 個使用中"))
             }
         }
     }

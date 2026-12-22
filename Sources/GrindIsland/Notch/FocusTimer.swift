@@ -93,10 +93,10 @@ final class FocusTimer: ObservableObject {
         if let ended = clock.tick(at: Date()) {
             NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
             NoticeCenter.shared.post(ended == .focus
-                ? IslandNotice(icon: "cup.and.saucer.fill", tint: Self.restTint, title: "專注完成",
-                               detail: "休息 \(clock.preset.rest) 分鐘・已完成 \(clock.cycles) 輪", trailing: "☕︎")
-                : IslandNotice(icon: "flame.fill", tint: Self.focusTint, title: "休息結束",
-                               detail: "準備開始下一輪專注", trailing: "↻"), seconds: 6)
+                ? IslandNotice(icon: "cup.and.saucer.fill", tint: Self.restTint, title: String(localized: "專注完成"),
+                               detail: String(localized: "休息 \(clock.preset.rest) 分鐘・已完成 \(clock.cycles) 輪"), trailing: "☕︎")
+                : IslandNotice(icon: "flame.fill", tint: Self.focusTint, title: String(localized: "休息結束"),
+                               detail: String(localized: "準備開始下一輪專注"), trailing: "↻"), seconds: 6)
         }
         update()
     }

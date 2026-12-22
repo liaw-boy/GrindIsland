@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
-	<string>zh-Hant</string>
+	<string>en</string>
 	<key>CFBundleExecutable</key>
 	<string>GrindIsland</string>
 	<key>CFBundleIconFile</key>
@@ -29,17 +29,17 @@
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>GrindIsland 需要控制「音樂」或「Spotify」（讀取播放資訊、播放控制）。</string>
+	<string>GrindIsland controls Music or Spotify (reads what is playing, playback control).</string>
 	<key>NSAudioCaptureUsageDescription</key>
-	<string>GrindIsland 在你開啟「錄電腦的聲音」時，把 Mac 播放的聲音錄進螢幕錄影。</string>
+	<string>GrindIsland records the sound your Mac plays into the screen recording when you turn on “Record computer sound”.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
-	<string>GrindIsland 在瀏海顯示你的行程與即將開始的會議，並可新增行程。</string>
+	<string>GrindIsland shows your events and upcoming meetings at the notch, and can add events.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>GrindIsland 在你開啟「錄麥克風」時，把麥克風的聲音錄進螢幕錄影。</string>
+	<string>GrindIsland records the microphone into the screen recording when you turn on “Record the microphone”.</string>
 	<key>NSRemindersFullAccessUsageDescription</key>
-	<string>GrindIsland 在行事曆分頁顯示當天的提醒事項，並可將其標示為完成。</string>
+	<string>GrindIsland shows the day's reminders on the Calendar tab and can mark them as done.</string>
 	<key>SUEnableAutomaticChecks</key>
 	<true/>
 	<key>SUFeedURL</key>

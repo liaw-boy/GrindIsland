@@ -77,7 +77,7 @@ final class ScreenRecorder: ObservableObject {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "yyyy-MM-dd HH.mm.ss"
-        let out = Self.unused(ScreenshotShelf.folder.appendingPathComponent("截圖 \(f.string(from: Date())).png"))
+        let out = Self.unused(ScreenshotShelf.folder.appendingPathComponent(String(localized: "截圖 \(f.string(from: Date())).png")))
         // The island closes first, so it is not in the way of the selection.
         withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) { NotchGeometry.all.allObjects.forEach { $0.isExpanded = false } }
         // Whole screen: wait for the island to finish closing, so it is in the picture as it normally looks.
@@ -107,12 +107,12 @@ final class ScreenRecorder: ObservableObject {
         started = nil
         paused = false; pausedSince = nil; pausedTotal = 0
         if saved {
-            NoticeCenter.shared.post(IslandNotice(icon: "record.circle", tint: .white, title: "錄影已儲存",
+            NoticeCenter.shared.post(IslandNotice(icon: "record.circle", tint: .white, title: String(localized: "錄影已儲存"),
                                                   detail: file?.lastPathComponent ?? "", trailing: "✓"), seconds: 3)
         } else if wasRecording {
             // The writer failed on the way (disk full, display gone): the user must not think it was saved.
-            NoticeCenter.shared.post(IslandNotice(icon: "exclamationmark.triangle.fill", tint: .orange, title: "錄影未儲存",
-                                                  detail: "寫入影片時發生錯誤（磁碟空間不足？）", trailing: "!"), seconds: 5)
+            NoticeCenter.shared.post(IslandNotice(icon: "exclamationmark.triangle.fill", tint: .orange, title: String(localized: "錄影未儲存"),
+                                                  detail: String(localized: "寫入影片時發生錯誤（磁碟空間不足？）"), trailing: "!"), seconds: 5)
         }
         file = nil
         // The setting may have been turned off mid-recording: ⌃⌥R / ⌃⌥P were kept only for this recording.
@@ -121,8 +121,8 @@ final class ScreenRecorder: ObservableObject {
 
     /// Could not start: most likely no Screen Recording permission yet.
     private static func cannotRecord() {
-        NoticeCenter.shared.post(IslandNotice(icon: "exclamationmark.triangle.fill", tint: .orange, title: "無法錄影",
-                                              detail: "到「系統設定 › 隱私權與安全性 › 螢幕與系統錄音」允許 GrindIsland", trailing: "!"), seconds: 5)
+        NoticeCenter.shared.post(IslandNotice(icon: "exclamationmark.triangle.fill", tint: .orange, title: String(localized: "無法錄影"),
+                                              detail: String(localized: "到「系統設定 › 隱私權與安全性 › 螢幕與系統錄音」允許 GrindIsland"), trailing: "!"), seconds: 5)
     }
 
     /// "螢幕錄影 2026-11-02 21.05.33.mov", like macOS names its own recordings.
@@ -130,7 +130,7 @@ final class ScreenRecorder: ObservableObject {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "yyyy-MM-dd HH.mm.ss"
-        return "螢幕錄影 \(f.string(from: date)).mov"
+        return String(localized: "螢幕錄影 \(f.string(from: date)).mov")
     }
 
     /// `url` if free, else "name 2.ext", "name 3.ext"…: two shots in the same second must not overwrite each other.

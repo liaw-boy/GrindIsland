@@ -288,7 +288,7 @@ struct SystemPageView: View {
         }
     }
 
-    private func card<G: View>(_ title: String, _ icon: String, _ tint: Color, value: String, unit: String, caption: String,
+    private func card<G: View>(_ title: LocalizedStringKey, _ icon: String, _ tint: Color, value: String, unit: String, caption: LocalizedStringKey,
                                @ViewBuilder graph: () -> G) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 4) {

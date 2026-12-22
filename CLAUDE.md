@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-GrindIsland is a macOS 14+ "accessory" (`LSUIElement`, status-bar item only) Swift/SwiftUI app that draws a "dynamic island" over the MacBook notch. It shows synced lyrics for Apple Music and Spotify. UI strings are Traditional Chinese.
+GrindIsland is a macOS 14+ "accessory" (`LSUIElement`, status-bar item only) Swift/SwiftUI app that draws a "dynamic island" over the MacBook notch. It shows synced lyrics for Apple Music and Spotify. The UI is Traditional Chinese or English (設定 › 一般 › 語言, default: follow the system).
 
 Besides lyrics it has Mac notices (volume, brightness, charging, AirPods) and pages for a focus timer, controls, calendar/reminders, a file shelf, screenshots, screen recording and system stats; every feature can be turned off. The AI-agent feature (cat cards, permission approval hook, usage statistics) was removed on 2026-12-02 at the user's request; do not bring it back. Later that day the user asked for one piece back: Claude's 5-hour / 7-day limits on the 系統 page (`ClaudeQuota`), read only from the file UsageView's status-line bridge writes (`~/.claude/usageview-rate-limits.json`); never read Claude credentials or call the usage API. On 2026-12-03 it moved to its own 額度 page (tab 7), which also shows every AI UsageView tracks plus local spend, read from UsageView's cache `~/Library/Caches/QuotaBar/snapshots.json` (`AIUsage`: limits with a run-out estimate, a 用量 side with daily spend and this week's models); only AIs UsageView tracks (its `trackedProviders` preference). Same rule: files only, no credentials, no network; never show its per-project names.
 
@@ -47,6 +47,7 @@ Entry: `App/main.swift` → `AppDelegate` (status-bar menu, starts `MusicTracker
   - `LyricService`: sources NetEase (POST search; the old GET search is rate limited) → LRCLIB exact → LRCLIB fuzzy search by duration; chain order depends on CJK. Stores raw LRC (`LyricPayload`), parses with `parseLRC` (filters credit lines). `currentLyrics` (as sung, expanded view) and `compactLyrics` (long lines split by `LyricSplitter`) are separate.
   - `LyricCache`: `~/Library/Application Support/GrindIsland/lyrics`, file name = SHA256 of the track key, file mtime = last played, 14-day retention, 800 max. No per-song disk writes while playing.
   - `FlowingKaraokeView` (sweep + marquee), `NowPlayingView` (expanded page), `ChineseConverter` (Simplified→Taiwan Traditional for translations).
+- **Languages:** the Chinese text in the code is the lookup key; its English is in `Support/en.lproj/Localizable.strings` (`LocalizationTests` fails on a literal without one). Use `LocalizedStringKey` or `String(localized:)`, never translate text that is compared or parsed. `AppLanguage` keeps the choice in the app's own `AppleLanguages`, applied at launch. Permission prompts: English in `Info.plist`, Chinese in `zh-Hant.lproj/InfoPlist.strings`. Only the packaged `.app` has the tables: the bare debug executable is always Chinese. English is longer: check a screenshot.
 - **Settings/**: `AppSettings` (UserDefaults) and `SettingsView`. Keep it small; behavior that nobody needs to choose is fixed, not a setting.
 
 ## Pitfalls learned the hard way

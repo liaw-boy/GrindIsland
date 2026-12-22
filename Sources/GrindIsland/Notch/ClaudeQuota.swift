@@ -76,13 +76,13 @@ final class ClaudeQuota: ObservableObject {
 
     /// The highest mark (80, 90) one of the windows just reached, as a notice.
     static func notice(old: Reading, new: Reading, now: Date) -> IslandNotice? {
-        let pairs: [(String, Window?, Window?)] = [("5 小時", old.fiveHour, new.fiveHour), ("7 天", old.sevenDay, new.sevenDay)]
+        let pairs: [(String, Window?, Window?)] = [(String(localized: "5 小時"), old.fiveHour, new.fiveHour), (String(localized: "7 天"), old.sevenDay, new.sevenDay)]
         for (name, o, n) in pairs {
             guard let n = n, let after = current(n, now: now) else { continue }
             let before = current(o, now: now) ?? 0
             guard let mark = marks.filter({ before < $0 && after >= $0 }).max() else { continue }
             return IslandNotice(icon: "gauge.with.dots.needle.67percent", tint: mark >= 90 ? .red : .orange,
-                                title: "Claude 額度", detail: "\(name)已用 \(after)%，\(resetText(n.resetsAt, now: now))重置",
+                                title: String(localized: "Claude 額度"), detail: String(localized: "\(name)已用 \(after)%，\(resetText(n.resetsAt, now: now))重置"),
                                 trailing: "\(after)%")
         }
         return nil
@@ -91,22 +91,22 @@ final class ClaudeQuota: ObservableObject {
     /// Settings line: "已連到 UsageView，最後更新：5 分鐘前" (updates only come with Claude Code replies).
     static func statusText(_ r: Reading, now: Date) -> String {
         let m = max(0, AIUsage.whole(now.timeIntervalSince(r.writtenAt)) / 60)
-        let ago = m < 1 ? "剛剛" : m < 60 ? "\(m) 分鐘前" : m < 1440 ? "\(m / 60) 小時前" : "\(m / 1440) 天前"
-        return "已連到 UsageView，最後更新：\(ago)（用 Claude Code 時才會更新）"
+        let ago = m < 1 ? String(localized: "剛剛") : m < 60 ? String(localized: "\(m) 分鐘前") : m < 1440 ? String(localized: "\(m / 60) 小時前") : String(localized: "\(m / 1440) 天前")
+        return String(localized: "已連到 UsageView，最後更新：\(ago)（用 Claude Code 時才會更新）")
     }
 
     /// "2:15" / "0:40" / "3 天": for the narrow card.
     static func shortReset(_ date: Date, now: Date) -> String {
         let s = max(0, AIUsage.whole(date.timeIntervalSince(now)))
-        return s >= 86_400 ? "\(s / 86_400) 天" : String(format: "%d:%02d", s / 3600, s / 60 % 60)
+        return s >= 86_400 ? String(localized: "\(String(s / 86_400)) 天") : String(format: "%d:%02d", s / 3600, s / 60 % 60)
     }
 
     /// "2 小時 15 分後" / "40 分後" / "3 天後".
     static func resetText(_ date: Date, now: Date) -> String {
         let s = max(0, AIUsage.whole(date.timeIntervalSince(now)))
-        if s >= 86_400 { return "\(s / 86_400) 天後" }
-        if s >= 3600 { return "\(s / 3600) 小時 \(s / 60 % 60) 分後" }
-        return "\(max(1, s / 60)) 分後"
+        if s >= 86_400 { return String(localized: "\(String(s / 86_400)) 天後") }
+        if s >= 3600 { return String(localized: "\(s / 3600) 小時 \(s / 60 % 60) 分後") }
+        return String(localized: "\(max(1, s / 60)) 分後")
     }
 }
 
@@ -180,13 +180,13 @@ struct QuotaPageView: View {
             HStack(spacing: 12) {
                 modeSwitch
                 Spacer(minLength: 0)
-                spend("今天", t.today)
-                spend("本週", t.week)
+                spend(String(localized: "今天"), t.today)
+                spend(String(localized: "本週"), t.week)
                 // UsageView's "month" is the last 30 days, not this calendar month (the 用量 header projects that).
-                spend("30 天", t.month)
+                spend(String(localized: "30 天"), t.month)
             }
         }
-        .help(ps.map(\.fetchedAt).max().map { "UsageView 更新於 \($0.formatted(date: .omitted, time: .shortened))" } ?? "")
+        .help(ps.map(\.fetchedAt).max().map { String(localized: "UsageView 更新於 \($0.formatted(date: .omitted, time: .shortened))") } ?? "")
     }
 
     /// One side of the page: always laid out (it sizes the cards), visible and clickable only when chosen.
@@ -209,7 +209,7 @@ struct QuotaPageView: View {
     /// A low three-way switch: the bottom row has no room for the full-size one.
     private var modeSwitch: some View {
         HStack(spacing: 2) {
-            ForEach([(0, "額度"), (1, "用量"), (2, "時段")], id: \.0) { value, label in
+            ForEach([(0, String(localized: "額度")), (1, String(localized: "用量")), (2, String(localized: "時段"))], id: \.0) { value, label in
                 Text(label).font(.system(size: 9.5, weight: .semibold))
                     .foregroundColor(mode == value ? .black : .white.opacity(0.6))
                     .padding(.horizontal, 9).frame(height: 16)
@@ -236,9 +236,9 @@ struct QuotaPageView: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("近 30 天每日花費").font(.system(size: 11, weight: .semibold)).foregroundColor(Self.tint)
                 Spacer(minLength: 4)
-                Text(Self.outlookText(outlook) ?? "最高 \(AIUsage.cost(top))")
+                Text(Self.outlookText(outlook) ?? String(localized: "最高 \(AIUsage.cost(top))"))
                     .font(.system(size: 9)).monospacedDigit().foregroundColor(.white.opacity(0.45)).lineLimit(1)
-                    .help(outlook.map { "本月至今 \(AIUsage.cost($0.monthToDate))；推估＝至今＋近 7 天日均 × 剩餘天數。最高單日 \(AIUsage.cost(top))" } ?? "")
+                    .help(outlook.map { String(localized: "本月至今 \(AIUsage.cost($0.monthToDate))；推估＝至今＋近 7 天日均 × 剩餘天數。最高單日 \(AIUsage.cost(top))") } ?? "")
             }
             HStack(alignment: .bottom, spacing: 2) {
                 ForEach(Array(days.enumerated()), id: \.offset) { i, d in
@@ -266,17 +266,16 @@ struct QuotaPageView: View {
     /// "本月推估 $2,300 · 今天 1.8× 均值": where the month is heading and how today compares.
     private static func outlookText(_ o: (monthToDate: Double, projected: Double, todayVsAverage: Double?)?) -> String? {
         guard let o = o else { return nil }
-        let ratio = o.todayVsAverage.map { " · 今天 " + String(format: "%.1f", min($0, 99)) + "× 均值" } ?? ""
-        return "本月推估 \(AIUsage.cost(o.projected))" + ratio
+        let ratio = o.todayVsAverage.map { " · " + String(localized: "今天 \(String(format: "%.1f", min($0, 99)))× 均值") } ?? ""
+        return String(localized: "本月推估 \(AIUsage.cost(o.projected))") + ratio
     }
 
-    private static let weekdays = ["日", "一", "二", "三", "四", "五", "六"]
-
-    /// Row label of the 7×24 grid: 今 for today, otherwise the weekday.
-    private static func dayLabel(_ row: Int, now: Date) -> String {
-        guard row < 6 else { return "今" }
-        let day = Calendar.current.date(byAdding: .day, value: row - 6, to: now) ?? now
-        return weekdays[(Calendar.current.component(.weekday, from: day) - 1) % 7]
+    /// Row label of the 7×24 grid: 今 for today, otherwise the weekday; `long`: "今天" / "週二".
+    private static func dayLabel(_ row: Int, now: Date, long: Bool = false) -> String {
+        guard row < 6 else { return long ? String(localized: "今天") : String(localized: "今") }
+        let cal = Calendar.current
+        let day = cal.date(byAdding: .day, value: row - 6, to: now) ?? now
+        return (long ? cal.shortStandaloneWeekdaySymbols : cal.veryShortStandaloneWeekdaySymbols)[(cal.component(.weekday, from: day) - 1) % 7]
     }
 
     /// 時段: tokens per hour over the last 7 days, every AI together; brighter = more.
@@ -299,7 +298,7 @@ struct QuotaPageView: View {
                                 RoundedRectangle(cornerRadius: 1.5, style: .continuous)
                                     .fill(v == 0 ? Color.white.opacity(0.06) : Self.tint.opacity(0.25 + 0.75 * Double(v) / top))
                                     .frame(width: 7, height: 7)
-                                    .help("\(Self.dayLabel(row, now: now) == "今" ? "今天" : "週" + Self.dayLabel(row, now: now)) \(h):00 · \(AIUsage.tokens(v)) tokens · \(grid.requests[row * 24 + h]) 次")
+                                    .help("\(Self.dayLabel(row, now: now, long: true)) \(h):00 · \(AIUsage.tokens(v)) tokens · \(grid.requests[row * 24 + h]) 次")
                             }
                         }
                     }
@@ -323,7 +322,7 @@ struct QuotaPageView: View {
     private func habitsCard(_ grid: (tokens: [Int], requests: [Int]), weekCost: Double, subagents: Double?, now: Date) -> some View {
         let requests = grid.requests.reduce(0, AIUsage.add)
         let busy = AIUsage.busiest(grid.tokens)
-        func row(_ label: String, _ value: String, help: String) -> some View {
+        func row(_ label: LocalizedStringKey, _ value: String, help: LocalizedStringKey) -> some View {
             HStack(spacing: 4) {
                 Text(label).font(.system(size: 9.5)).foregroundColor(.white.opacity(0.55))
                 Spacer(minLength: 2)
@@ -334,9 +333,9 @@ struct QuotaPageView: View {
         }
         return VStack(alignment: .leading, spacing: 5) {
             Text("使用習慣").font(.system(size: 11, weight: .semibold)).foregroundColor(Self.tint)
-            row("最忙時段", busy.map { ($0.day == 6 ? "今天" : "週" + Self.dayLabel($0.day, now: now)) + " \($0.hour) 時" } ?? "—",
+            row("最忙時段", busy.map { String(localized: "\(Self.dayLabel($0.day, now: now, long: true)) \($0.hour) 時") } ?? "—",
                 help: "近 7 天 token 最多的一小時")
-            row("本週請求", requests > 0 ? "\(requests.formatted()) 次" : "—", help: "近 7 天（含今天）各 AI 的回覆次數")
+            row("本週請求", requests > 0 ? String(localized: "\(requests.formatted()) 次") : "—", help: "近 7 天（含今天）各 AI 的回覆次數")
             row("每次平均", requests > 0 ? AIUsage.cost(weekCost / Double(requests)) : "—", help: "近 7 天花費 ÷ 近 7 天請求")
             row("子代理占比", subagents.map { "\(Int(($0 * 100).rounded()))%" } ?? "—", help: "近 30 天子代理（subagent）用掉的 token 占比；沒有子代理用量時顯示 —")
             Spacer(minLength: 0)
@@ -359,7 +358,7 @@ struct QuotaPageView: View {
         .frame(minHeight: 2, alignment: .bottom)
         .clipShape(RoundedRectangle(cornerRadius: 1.5, style: .continuous))
         .contentShape(Rectangle())
-        .help(([d.day.formatted(.dateTime.month().day()) + "：" + AIUsage.cost(d.cost)]
+        .help(([d.day.formatted(.dateTime.month().day()) + String(localized: "：") + AIUsage.cost(d.cost)]
                + d.parts.map { "\(AIUsage.name($0.provider)) \(AIUsage.cost($0.cost))" }).joined(separator: "\n"))
     }
 
@@ -479,14 +478,14 @@ struct QuotaPageView: View {
         .lineLimit(1)
         .frame(maxWidth: .infinity)
         .contentShape(Rectangle())
-        .help(hidden.map { "\($0.label)：\(used($0))%" }.joined(separator: "\n"))
+        .help(hidden.map { $0.label + String(localized: "：") + "\(used($0))%" }.joined(separator: "\n"))
     }
 
     private func lineHelp(_ l: AIUsage.Line, now: Date) -> String {
         guard let r = l.resetsAt else { return l.label }
-        var text = "\(l.label)：\(ClaudeQuota.resetText(r, now: now))重置（\(r.formatted(.dateTime.weekday(.abbreviated).hour().minute()))）"
+        var text = String(localized: "\(l.label)：\(ClaudeQuota.resetText(r, now: now))重置（\(r.formatted(.dateTime.weekday(.abbreviated).hour().minute()))）")
         if let out = AIUsage.runsOut(used: l.usedPercent, resetsAt: r, period: l.periodSeconds, now: now) {
-            text += "\n照目前速度約 \(ClaudeQuota.resetText(out, now: now))用完（估算）"
+            text += String(localized: "\n照目前速度約 \(ClaudeQuota.resetText(out, now: now))用完（估算）")
         }
         return text
     }
@@ -502,7 +501,7 @@ struct QuotaPageView: View {
 
     // MARK: Claude only (status-line file)
 
-    private func window(_ title: String, _ w: ClaudeQuota.Window?, now: Date) -> some View {
+    private func window(_ title: LocalizedStringKey, _ w: ClaudeQuota.Window?, now: Date) -> some View {
         let used = ClaudeQuota.current(w, now: now)
         let color: Color = (used ?? 0) >= 90 ? .red : (used ?? 0) >= 80 ? .orange : Self.tint
         return VStack(alignment: .leading, spacing: 6) {
@@ -537,7 +536,7 @@ struct QuotaPageView: View {
         .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).stroke(Color.white.opacity(0.06), lineWidth: 0.5))
     }
 
-    private func empty(_ title: String, detail: String) -> some View {
+    private func empty(_ title: LocalizedStringKey, detail: LocalizedStringKey) -> some View {
         VStack(spacing: 6) {
             Image(systemName: "sparkles").font(.system(size: 22, weight: .medium)).foregroundColor(Self.tint)
             Text(title).font(.system(size: 12, weight: .semibold)).foregroundColor(.white.opacity(0.8))

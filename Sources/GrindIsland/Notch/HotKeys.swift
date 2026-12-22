@@ -13,15 +13,15 @@ final class HotKeys {
     static let choices: [(id: String, label: String, key: UInt32, mods: UInt32)] = [
         ("ctrl-opt-space", "⌃⌥ Space", UInt32(kVK_Space), UInt32(controlKey | optionKey)),
         ("opt-space", "⌥ Space", UInt32(kVK_Space), UInt32(optionKey)),
-        ("off", "關閉", 0, 0),
+        ("off", String(localized: "關閉"), 0, 0),
     ]
 
     private enum ID: UInt32 { case toggle = 1, close = 2, shot = 3, text = 4, record = 5, pause = 6, tab0 = 10 }
 
     /// Tool shortcuts (設定 › 一般 › 快捷鍵, one switch): ⌃⌥S area screenshot, ⌃⌥T copy text, ⌃⌥R start / stop recording, ⌃⌥P pause / resume it.
     static let toolKeys: [(id: UInt32, key: UInt32, label: String)] = [
-        (3, UInt32(kVK_ANSI_S), "⌃⌥S 選取截圖"), (4, UInt32(kVK_ANSI_T), "⌃⌥T 擷取文字"), (5, UInt32(kVK_ANSI_R), "⌃⌥R 開始／停止錄影"),
-        (6, UInt32(kVK_ANSI_P), "⌃⌥P 暫停／繼續錄影"),
+        (3, UInt32(kVK_ANSI_S), String(localized: "⌃⌥S 選取截圖")), (4, UInt32(kVK_ANSI_T), String(localized: "⌃⌥T 擷取文字")), (5, UInt32(kVK_ANSI_R), String(localized: "⌃⌥R 開始／停止錄影")),
+        (6, UInt32(kVK_ANSI_P), String(localized: "⌃⌥P 暫停／繼續錄影")),
     ]
     private var toolRefs: [EventHotKeyRef] = []
 

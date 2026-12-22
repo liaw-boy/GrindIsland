@@ -73,37 +73,37 @@ final class SystemEvents {
     /// Only going offline and coming back (switching interfaces, VPNs coming and going are not news).
     static func netNotice(from old: Net?, to new: Net) -> IslandNotice? {
         guard let old = old, old.online != new.online else { return nil }
-        if !new.online { return IslandNotice(icon: "wifi.slash", tint: .orange, title: "網路", detail: "已中斷連線", trailing: "離線") }
-        let icon = new.kind == "Wi-Fi" ? "wifi" : new.kind == "有線網路" ? "cable.connector" : "network"
-        return IslandNotice(icon: icon, tint: .green, title: "網路", detail: "已連線（\(new.kind)）", trailing: "✓")
+        if !new.online { return IslandNotice(icon: "wifi.slash", tint: .orange, title: String(localized: "網路"), detail: String(localized: "已中斷連線"), trailing: String(localized: "離線")) }
+        let icon = new.kind == "Wi-Fi" ? "wifi" : new.kind == String(localized: "有線網路") ? "cable.connector" : "network"
+        return IslandNotice(icon: icon, tint: .green, title: String(localized: "網路"), detail: String(localized: "已連線（\(new.kind)）"), trailing: "✓")
     }
 
     static func displayNotice(old: [String], new: [String]) -> IslandNotice? {
         if let added = new.first(where: { !old.contains($0) }) {
-            return IslandNotice(icon: "display", tint: .white, title: "已連接螢幕", detail: clip(added), trailing: "\(new.count)")
+            return IslandNotice(icon: "display", tint: .white, title: String(localized: "已連接螢幕"), detail: clip(added), trailing: "\(new.count)")
         }
         if let removed = old.first(where: { !new.contains($0) }) {
-            return IslandNotice(icon: "display", tint: .white, title: "已中斷螢幕", detail: clip(removed), trailing: "\(new.count)")
+            return IslandNotice(icon: "display", tint: .white, title: String(localized: "已中斷螢幕"), detail: clip(removed), trailing: "\(new.count)")
         }
         return nil
     }
 
     static func lowPowerNotice(_ on: Bool) -> IslandNotice {
-        IslandNotice(icon: "leaf.fill", tint: on ? .yellow : .white, title: "低耗電模式", detail: on ? "已開啟" : "已關閉", trailing: on ? "開" : "關")
+        IslandNotice(icon: "leaf.fill", tint: on ? .yellow : .white, title: String(localized: "低耗電模式"), detail: on ? String(localized: "已開啟") : String(localized: "已關閉"), trailing: on ? String(localized: "開") : String(localized: "關"))
     }
 
     /// Only when it gets worse into "serious" or "critical" (the Mac is slowing itself down).
     static func thermalNotice(from old: ProcessInfo.ThermalState, to new: ProcessInfo.ThermalState) -> IslandNotice? {
         guard new.rawValue > old.rawValue, new == .serious || new == .critical else { return nil }
         let critical = new == .critical
-        return IslandNotice(icon: "thermometer.high", tint: critical ? .red : .orange, title: "Mac 溫度偏高",
-                            detail: critical ? "已大幅降速，建議關掉吃效能的工作" : "系統正在降速散熱", trailing: critical ? "!!" : "!")
+        return IslandNotice(icon: "thermometer.high", tint: critical ? .red : .orange, title: String(localized: "Mac 溫度偏高"),
+                            detail: critical ? String(localized: "已大幅降速，建議關掉吃效能的工作") : String(localized: "系統正在降速散熱"), trailing: critical ? "!!" : "!")
     }
 
     // MARK: Readers
 
     private static func kind(of p: NWPath) -> String {
-        p.usesInterfaceType(.wifi) ? "Wi-Fi" : p.usesInterfaceType(.wiredEthernet) ? "有線網路" : p.usesInterfaceType(.cellular) ? "行動網路" : "其他網路"
+        p.usesInterfaceType(.wifi) ? "Wi-Fi" : p.usesInterfaceType(.wiredEthernet) ? String(localized: "有線網路") : p.usesInterfaceType(.cellular) ? String(localized: "行動網路") : String(localized: "其他網路")
     }
 
     /// Names come from devices and the system: shown only, on one line.

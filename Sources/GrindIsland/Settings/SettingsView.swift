@@ -40,6 +40,8 @@ struct SettingsView: View {
     @State private var cachedCount = LyricCache.shared.count()
     @State private var modelsKnown = VolumeMonitor.knownModels.count
     @State private var confirmReset = false
+    @State private var language = AppLanguage.chosen
+    @State private var confirmRestart = false
     @State private var autoUpdate = Updater.shared.automaticChecks
     // Read from the system each time the window opens, so a change made in System Settings shows here too.
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
@@ -60,7 +62,7 @@ struct SettingsView: View {
     /// "1.0.0 (1)" from the bundle's Info.plist; the bare executable (swift run / tests) has none.
     static var version: String {
         let info = Bundle.main.infoDictionary ?? [:]
-        guard let v = info["CFBundleShortVersionString"] as? String else { return "開發版" }
+        guard let v = info["CFBundleShortVersionString"] as? String else { return String(localized: "開發版") }
         return "\(v) (\(info["CFBundleVersion"] as? String ?? "?"))"
     }
 
@@ -70,7 +72,7 @@ struct SettingsView: View {
             Rectangle().fill(Color.white.opacity(0.06)).frame(width: 1)
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text(page.rawValue).font(.system(size: 22, weight: .bold)).foregroundColor(.white)
+                    Text(LocalizedStringKey(page.rawValue)).font(.system(size: 22, weight: .bold)).foregroundColor(.white)
                     content
                 }
                 .padding(.horizontal, 24).padding(.top, 34).padding(.bottom, 24)
@@ -100,7 +102,7 @@ struct SettingsView: View {
                 HStack(spacing: 10) {
                     Image(systemName: p.icon).font(.system(size: 12, weight: .semibold))
                         .foregroundColor(page == p ? p.tint : .white.opacity(0.55)).frame(width: 18)
-                    Text(p.rawValue).font(.system(size: 13, weight: page == p ? .semibold : .regular))
+                    Text(LocalizedStringKey(p.rawValue)).font(.system(size: 13, weight: page == p ? .semibold : .regular))
                         .foregroundColor(page == p ? .white : .white.opacity(0.7))
                     Spacer()
                 }
@@ -156,9 +158,23 @@ struct SettingsView: View {
                 Toggle("顯示瀏海白線", isOn: $s.notchOutline)
                 row("顯示在") {
                     IslandMenu(selection: $s.targetScreenName,
-                               options: [("", "自動（內建螢幕）"), (AppSettings.allScreens, "所有螢幕")]
+                               options: [("", String(localized: "自動（內建螢幕）")), (AppSettings.allScreens, String(localized: "所有螢幕"))]
                                    + NSScreen.screens.map { ($0.localizedName, $0.localizedName) })
                 }
+            }
+            card("語言") {
+                row("顯示語言") {
+                    IslandMenu(selection: Binding(get: { language }, set: { new in
+                        guard new != language else { return }
+                        language = new; new.choose(); confirmRestart = true
+                    }), options: AppLanguage.allCases.map { ($0, $0.label) })
+                }
+            }
+            .alert("重新啟動以切換語言？", isPresented: $confirmRestart) {
+                Button("稍後", role: .cancel) {}
+                Button("重新啟動") { Self.relaunch() }
+            } message: {
+                Text("新的語言會在 GrindIsland 下次啟動時套用。")
             }
             card("快捷鍵") {
                 row("開關島") {
@@ -169,7 +185,7 @@ struct SettingsView: View {
                 Toggle(isOn: $s.toolHotkeys) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("工具快捷鍵")
-                        Text(HotKeys.toolKeys.map(\.label).joined(separator: "、") + "。隨時可用，不用先打開島；和其他 App 的快捷鍵衝突時可以關掉。")
+                        Text(HotKeys.toolKeys.map(\.label).joined(separator: String(localized: "、")) + String(localized: "。隨時可用，不用先打開島；和其他 App 的快捷鍵衝突時可以關掉。"))
                             .font(.system(size: 11)).foregroundColor(K.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -235,10 +251,10 @@ struct SettingsView: View {
                 }
                 if s.screenshotShelf {
                     row("顯示最近") {
-                        IslandSegmented(selection: $s.screenshotKeepDays, options: [(1, "1 天"), (3, "3 天"), (7, "7 天")])
+                        IslandSegmented(selection: $s.screenshotKeepDays, options: [(1, String(localized: "1 天")), (3, String(localized: "3 天")), (7, String(localized: "7 天"))])
                     }
                     row("自動清除") {
-                        IslandSegmented(selection: $s.screenshotTrashDays, options: [(0, "不清除"), (3, "3 天"), (7, "7 天"), (30, "30 天")])
+                        IslandSegmented(selection: $s.screenshotTrashDays, options: [(0, String(localized: "不清除")), (3, String(localized: "3 天")), (7, String(localized: "7 天")), (30, String(localized: "30 天"))])
                     }
                     Text("自動清除：超過天數都沒打開過的截圖移到垃圾桶（可從垃圾桶復原）。只處理截圖位置裡的截圖，其他檔案不會動。")
                         .font(.system(size: 11)).foregroundColor(K.secondary).fixedSize(horizontal: false, vertical: true)
@@ -252,7 +268,7 @@ struct SettingsView: View {
                 }
                 if s.clipboardHistory {
                     row("保留") {
-                        IslandSegmented(selection: $s.clipboardKeepHours, options: [(1, "1 小時"), (24, "1 天"), (168, "7 天")])
+                        IslandSegmented(selection: $s.clipboardKeepHours, options: [(1, String(localized: "1 小時")), (24, String(localized: "1 天")), (168, String(localized: "7 天"))])
                     }
                     Text("超過時間的自動清掉，釘選的保留。")
                         .font(.system(size: 11)).foregroundColor(K.secondary)
@@ -276,9 +292,7 @@ struct SettingsView: View {
         }
     }
 
-    static let pages: [(id: Int, title: String, icon: String)] = [
-        (0, "歌詞", "music.note"), (2, "計時", "timer"), (6, "控制", "slider.horizontal.3"), (7, "額度", "sparkles"),
-        (3, "行事曆", "calendar"), (4, "暫存", "tray.full"), (5, "系統", "gauge.with.dots.needle.50percent")]
+    static let pages = NotchRootView.tabs
 
     private var lyrics: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -287,13 +301,13 @@ struct SettingsView: View {
                        text: "\(Int((s.lyricFontScale * 100).rounded()))%")
                 Toggle("顯示翻譯", isOn: $s.showTranslation)
                 if s.showTranslation {
-                    row("翻譯排列") { IslandSegmented(selection: $s.translationSideBySide, options: [(false, "上下"), (true, "左右")]) }
+                    row("翻譯排列") { IslandSegmented(selection: $s.translationSideBySide, options: [(false, String(localized: "上下")), (true, String(localized: "左右"))]) }
                     Toggle("翻譯轉為繁體中文", isOn: $s.translationTraditional)
                 }
             }
             card("同步") {
                 HStack {
-                    slider("時間微調", value: $s.lyricLead, range: -1...1, step: 0.05, text: String(format: "%+.2f 秒", s.lyricLead))
+                    slider("時間微調", value: $s.lyricLead, range: -1...1, step: 0.05, text: String(format: String(localized: "%+.2f 秒"), s.lyricLead))
                     Button("重設") { s.resetLyricLead() }.buttonStyle(IslandButton())
                 }
             }
@@ -430,7 +444,7 @@ struct SettingsView: View {
         }
     }
 
-    private func dataRow(_ title: String, _ note: String, _ amount: String, empty: Bool, clear: @escaping () -> Void) -> some View {
+    private func dataRow(_ title: LocalizedStringKey, _ note: LocalizedStringKey, _ amount: LocalizedStringKey, empty: Bool, clear: @escaping () -> Void) -> some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
@@ -447,16 +461,22 @@ struct SettingsView: View {
 
     /// Clears this app's preferences (except the shelf list and earbud models, cleared above if wanted) and relaunches.
     static func resetAllSettings() {
-        let domain = Bundle.main.bundleIdentifier ?? ProcessInfo.processInfo.processName
+        let domain = AppLanguage.appDomain
         let keep: Set<String> = ["shelfItems", "earbudModels"]
         let old = UserDefaults.standard.persistentDomain(forName: domain) ?? [:]
         UserDefaults.standard.setPersistentDomain(old.filter { keep.contains($0.key) }, forName: domain)
-        // Quit first, then open again from a detached shell: a new copy started while this one runs would find the
-        // hot keys still taken. The path goes in as an argument ($0), not into the script.
+        relaunch()
+    }
+
+    /// Quit first, then open again from a detached shell once this copy is gone (a recording may still be closing its
+    /// file, 20 s at most): a new copy started while this one runs would find the hot keys still taken.
+    static func relaunch() {
+        // The path and process id go in as arguments ($0, $1), not into the script.
         if Bundle.main.bundleIdentifier != nil {
             let p = Process()
             p.executableURL = URL(fileURLWithPath: "/bin/sh")
-            p.arguments = ["-c", "sleep 1; /usr/bin/open -n \"$0\"", Bundle.main.bundlePath]
+            p.arguments = ["-c", "i=0; while kill -0 \"$1\" 2>/dev/null && [ $i -lt 100 ]; do sleep 0.2; i=$((i+1)); done; /usr/bin/open -n \"$0\"",
+                           Bundle.main.bundlePath, String(ProcessInfo.processInfo.processIdentifier)]
             try? p.run()
         }
         NSApp.terminate(nil)
@@ -472,7 +492,7 @@ struct SettingsView: View {
                 card("更新") {
                     Toggle("每天自動檢查新版本", isOn: Binding(get: { autoUpdate }, set: { autoUpdate = $0; Updater.shared.automaticChecks = $0 }))
                     HStack {
-                        Text(Updater.shared.lastCheck.map { "上次檢查：\($0.formatted(.dateTime.locale(Locale(identifier: "zh_Hant_TW")).month().day().hour().minute()))" } ?? "還沒檢查過")
+                        Text(Updater.shared.lastCheck.map { String(localized: "上次檢查：\($0.formatted(.dateTime.month().day().hour().minute()))") } ?? String(localized: "還沒檢查過"))
                             .font(.system(size: 11)).foregroundColor(K.secondary)
                         Spacer()
                         Button("檢查更新…") { Updater.shared.checkNow() }.buttonStyle(IslandButton())
@@ -495,7 +515,7 @@ struct SettingsView: View {
     // MARK: Building blocks
 
     /// Like the island's system-page cards: translucent white on black, continuous corners.
-    private func card<C: View>(_ title: String, @ViewBuilder _ c: () -> C) -> some View {
+    private func card<C: View>(_ title: LocalizedStringKey, @ViewBuilder _ c: () -> C) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title).font(.system(size: 11, weight: .semibold)).foregroundColor(.white.opacity(0.45)).textCase(.uppercase)
             VStack(alignment: .leading, spacing: 12) { c() }
@@ -506,22 +526,25 @@ struct SettingsView: View {
         }
     }
 
-    private func row<C: View>(_ label: String, @ViewBuilder _ c: () -> C) -> some View {
+    /// The labels' column; English words are longer.
+    private static let labelWidth: CGFloat = AppLanguage.showsChinese ? 64 : 120
+
+    private func row<C: View>(_ label: LocalizedStringKey, @ViewBuilder _ c: () -> C) -> some View {
         HStack(spacing: 12) {
-            Text(label).frame(width: 64, alignment: .leading)
+            Text(label).frame(width: Self.labelWidth, alignment: .leading)
             c()
         }
     }
 
-    private func slider(_ label: String, value: Binding<Double>, range: ClosedRange<Double>, step: Double, text: String) -> some View {
+    private func slider(_ label: LocalizedStringKey, value: Binding<Double>, range: ClosedRange<Double>, step: Double, text: String) -> some View {
         HStack(spacing: 12) {
-            Text(label).frame(width: 64, alignment: .leading)
+            Text(label).frame(width: Self.labelWidth, alignment: .leading)
             IslandSlider(value: value, range: range, step: step)
             Text(text).monospacedDigit().foregroundColor(K.secondary).frame(width: 64, alignment: .trailing)
         }
     }
 
-    private func hint(_ t: String) -> some View {
+    private func hint(_ t: LocalizedStringKey) -> some View {
         Text(t).font(.system(size: 11)).foregroundColor(.white.opacity(0.4)).fixedSize(horizontal: false, vertical: true)
     }
 
@@ -534,7 +557,7 @@ final class SettingsWindowController {
     func show() {
         if window == nil {
             let w = NSWindow(contentViewController: NSHostingController(rootView: SettingsView()))
-            w.title = "GrindIsland 設定"
+            w.title = String(localized: "GrindIsland 設定")
             w.titleVisibility = .hidden
             w.titlebarAppearsTransparent = true
             w.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]

@@ -175,32 +175,32 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
         menu.addItem(NSMenuItem.separator())
 
-        let toggleItem = NSMenuItem(title: "展開 / 摺疊動態島", action: #selector(toggleNotch), keyEquivalent: "d")
+        let toggleItem = NSMenuItem(title: String(localized: "展開 / 摺疊動態島"), action: #selector(toggleNotch), keyEquivalent: "d")
         toggleItem.target = self
         menu.addItem(toggleItem)
 
-        let settingsItem = NSMenuItem(title: "設定…", action: #selector(openSettings), keyEquivalent: ",")
+        let settingsItem = NSMenuItem(title: String(localized: "設定…"), action: #selector(openSettings), keyEquivalent: ",")
         settingsItem.target = self
         menu.addItem(settingsItem)
 
         if Updater.shared.available {
-            let updateItem = NSMenuItem(title: "檢查更新…", action: #selector(checkUpdates), keyEquivalent: "")
+            let updateItem = NSMenuItem(title: String(localized: "檢查更新…"), action: #selector(checkUpdates), keyEquivalent: "")
             updateItem.target = self
             menu.addItem(updateItem)
         }
 
-        let refreshMusicItem = NSMenuItem(title: "重新抓取目前歌曲與歌詞", action: #selector(refreshMusic), keyEquivalent: "r")
+        let refreshMusicItem = NSMenuItem(title: String(localized: "重新抓取目前歌曲與歌詞"), action: #selector(refreshMusic), keyEquivalent: "r")
         refreshMusicItem.target = self
         menu.addItem(refreshMusicItem)
 
-        let recordItem = NSMenuItem(title: "螢幕錄影：開始／停止", action: #selector(toggleRecording), keyEquivalent: "")
+        let recordItem = NSMenuItem(title: String(localized: "螢幕錄影：開始／停止"), action: #selector(toggleRecording), keyEquivalent: "")
         recordItem.target = self
         menu.addItem(recordItem)
 
 
         menu.addItem(NSMenuItem.separator())
 
-        let quitItem = NSMenuItem(title: "結束 GrindIsland", action: #selector(quitApp), keyEquivalent: "q")
+        let quitItem = NSMenuItem(title: String(localized: "結束 GrindIsland"), action: #selector(quitApp), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
 

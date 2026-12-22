@@ -22,6 +22,8 @@ strip -S -x "$TMP/Contents/MacOS/GrindIsland"
 cp Support/Info.plist "$TMP/Contents/"
 mkdir -p "$TMP/Contents/Resources"
 cp Support/AppIcon.icns "$TMP/Contents/Resources/"   # drawn by scripts/make-icon.swift
+cp -R Support/en.lproj Support/zh-Hant.lproj "$TMP/Contents/Resources/"
+cp -R Support/zh-Hant.lproj "$TMP/Contents/Resources/zh-Hans.lproj"   # Simplified Chinese systems get Chinese, not English
 ditto "$SPARKLE" "$TMP/Contents/Frameworks/Sparkle.framework"
 # Hardened runtime: no injected libraries (DYLD_INSERT_LIBRARIES) can borrow the app's permissions.
 # Sparkle first (its own helpers, no app entitlements), then the app with only what it uses.

@@ -236,7 +236,7 @@ struct ShelfView: View {
         Taildrop.send(items.map(\.path), to: t) { ok in
             NoticeCenter.shared.post(IslandNotice(icon: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill",
                                                   tint: ok ? .green : .orange, title: "Taildrop",
-                                                  detail: ok ? "已傳送 \(items.count) 個檔案到 \(t.name)" : "傳送到 \(t.name) 失敗",
+                                                  detail: ok ? String(localized: "已傳送 \(items.count) 個檔案到 \(t.name)") : String(localized: "傳送到 \(t.name) 失敗"),
                                                   trailing: ok ? "✓" : "!"))
         }
     }
@@ -247,7 +247,7 @@ struct ShelfView: View {
         sideButton("trash", image: nil, small: small, "清空") { withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { shelf.clear() } }
     }
 
-    private func sideButton(_ icon: String, image: NSImage?, systemPrivate: Bool = false, small: Bool = false, _ label: String,
+    private func sideButton(_ icon: String, image: NSImage?, systemPrivate: Bool = false, small: Bool = false, _ label: LocalizedStringKey,
                             _ action: @escaping () -> Void) -> some View {
         Button(action: action) { buttonFace(icon, image: image, systemPrivate: systemPrivate, small: small) }
             .buttonStyle(.plain)
@@ -329,8 +329,8 @@ struct ShelfPage: View {
     }
 
     @ViewBuilder private var content: some View {
-        let options: [(value: Int, label: String)] = [(0, "檔案")]
-            + (settings.clipboardHistory ? [(1, "剪貼簿")] : []) + (settings.screenshotShelf ? [(2, "截圖")] : [])
+        let options: [(value: Int, label: String)] = [(0, String(localized: "檔案"))]
+            + (settings.clipboardHistory ? [(1, String(localized: "剪貼簿"))] : []) + (settings.screenshotShelf ? [(2, String(localized: "截圖"))] : [])
         let shown = options.contains { $0.value == side } ? side : (settings.screenshotShelf ? 2 : 0)
         if options.count > 1 {
             VStack(spacing: 2) {

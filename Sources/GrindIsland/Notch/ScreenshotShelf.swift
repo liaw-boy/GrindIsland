@@ -90,8 +90,8 @@ final class ScreenshotShelf: ObservableObject {
             NSWorkspace.shared.recycle(old) { moved, _ in
                 guard !moved.isEmpty else { return }
                 DispatchQueue.main.async {
-                    NoticeCenter.shared.post(IslandNotice(icon: "trash", tint: .white, title: "清除舊截圖",
-                                                          detail: "\(moved.count) 張超過 \(days) 天沒用的截圖已移到垃圾桶", trailing: "\(moved.count)"), seconds: 3)
+                    NoticeCenter.shared.post(IslandNotice(icon: "trash", tint: .white, title: String(localized: "清除舊截圖"),
+                                                          detail: String(localized: "\(moved.count) 張超過 \(days) 天沒用的截圖已移到垃圾桶"), trailing: "\(moved.count)"), seconds: 3)
                 }
             }
         }
@@ -127,8 +127,8 @@ final class ScreenshotShelf: ObservableObject {
         list = Array(list.sorted { $0.date > $1.date }.prefix(Self.maxItems))
         // A screenshot taken just now: say so on the island.
         if let newest = list.first, !known.contains(newest.id), newest.date > started {
-            NoticeCenter.shared.post(IslandNotice(icon: "camera.viewfinder", tint: .white, title: "已截圖",
-                                                  detail: "放在暫存的「截圖」裡，可以直接拖出去", trailing: "✓"), seconds: 2.5)
+            NoticeCenter.shared.post(IslandNotice(icon: "camera.viewfinder", tint: .white, title: String(localized: "已截圖"),
+                                                  detail: String(localized: "放在暫存的「截圖」裡，可以直接拖出去"), trailing: "✓"), seconds: 2.5)
         }
         known = Set(list.map(\.id))
         if list != shots { withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) { shots = list } }
@@ -151,8 +151,8 @@ final class ScreenshotShelf: ObservableObject {
         let pb = NSPasteboard.general
         pb.clearContents()
         pb.writeObjects([img])
-        NoticeCenter.shared.post(IslandNotice(icon: "doc.on.clipboard.fill", tint: .white, title: "已複製",
-                                              detail: "截圖已複製，可以直接貼上", trailing: "✓"), seconds: 1.4)
+        NoticeCenter.shared.post(IslandNotice(icon: "doc.on.clipboard.fill", tint: .white, title: String(localized: "已複製"),
+                                              detail: String(localized: "截圖已複製，可以直接貼上"), trailing: "✓"), seconds: 1.4)
     }
 
     /// Moves the file to the Trash (asked from its context menu; it can be put back from there).
@@ -160,7 +160,7 @@ final class ScreenshotShelf: ObservableObject {
         NSWorkspace.shared.recycle([s.url]) { [weak self] _, error in
             DispatchQueue.main.async {
                 guard error == nil else {
-                    NoticeCenter.shared.post(IslandNotice(icon: "exclamationmark.triangle.fill", tint: .orange, title: "無法移到垃圾桶",
+                    NoticeCenter.shared.post(IslandNotice(icon: "exclamationmark.triangle.fill", tint: .orange, title: String(localized: "無法移到垃圾桶"),
                                                           detail: s.url.lastPathComponent, trailing: "!"), seconds: 3)
                     return
                 }

@@ -125,7 +125,7 @@ struct NowPlayingView: View {
         .background(showOffset ? RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.85)) : nil)
     }
 
-    private func offsetButton(_ icon: String, help: String, action: @escaping () -> Void) -> some View {
+    private func offsetButton(_ icon: String, help: LocalizedStringKey, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon).font(.system(size: 9, weight: .bold)).foregroundColor(.white.opacity(0.85))
                 .frame(width: 20, height: 22).contentShape(Rectangle())
@@ -234,7 +234,7 @@ struct NowPlayingView: View {
     }
 
     /// Shuffle / repeat: lit in the artwork's colour when on, dim when off.
-    private func modeButton(_ symbol: String, on: Bool, help: String, action: @escaping () -> Void) -> some View {
+    private func modeButton(_ symbol: String, on: Bool, help: LocalizedStringKey, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 12, weight: .bold))

@@ -12,11 +12,11 @@ enum Permissions {
         case notYetAllowed   // the API cannot tell refused from never asked (Accessibility, Screen Recording)
         var label: String {
             switch self {
-            case .allowed: return "已允許"
-            case .denied: return "未允許"
-            case .notAsked: return "用到時詢問"
-            case .notYetAllowed: return "未允許或尚未詢問"
-            case .appNotRunning: return "對方 App 未開啟"
+            case .allowed: return String(localized: "已允許")
+            case .denied: return String(localized: "未允許")
+            case .notAsked: return String(localized: "用到時詢問")
+            case .notYetAllowed: return String(localized: "未允許或尚未詢問")
+            case .appNotRunning: return String(localized: "對方 App 未開啟")
             }
         }
         var color: Color {
@@ -40,20 +40,20 @@ enum Permissions {
     }
 
     static let items: [Item] = [
-        Item(id: "ax", title: "輔助使用", icon: "accessibility", uses: "由島處理音量與亮度鍵",
+        Item(id: "ax", title: String(localized: "輔助使用"), icon: "accessibility", uses: String(localized: "由島處理音量與亮度鍵"),
              pane: "Privacy_Accessibility", state: { AXIsProcessTrusted() ? .allowed : .notYetAllowed }),
-        Item(id: "screen", title: "螢幕錄製", icon: "rectangle.dashed.badge.record", uses: "螢幕錄影",
+        Item(id: "screen", title: String(localized: "螢幕錄製"), icon: "rectangle.dashed.badge.record", uses: String(localized: "螢幕錄影"),
              pane: "Privacy_ScreenCapture", state: { CGPreflightScreenCaptureAccess() ? .allowed : .notYetAllowed }),
-        Item(id: "cal", title: "行事曆", icon: "calendar", uses: "行事曆分頁、會議提醒、新增行程",
+        Item(id: "cal", title: String(localized: "行事曆"), icon: "calendar", uses: String(localized: "行事曆分頁、會議提醒、新增行程"),
              pane: "Privacy_Calendars", state: { ek(.event) }),
-        Item(id: "rem", title: "提醒事項", icon: "checklist", uses: "行事曆分頁的提醒事項",
+        Item(id: "rem", title: String(localized: "提醒事項"), icon: "checklist", uses: String(localized: "行事曆分頁的提醒事項"),
              pane: "Privacy_Reminders", state: { ek(.reminder) }),
-        Item(id: "music", title: "自動化（音樂）", icon: "music.note", uses: "歌詞、播放控制、隨機與循環播放",
+        Item(id: "music", title: String(localized: "自動化（音樂）"), icon: "music.note", uses: String(localized: "歌詞、播放控制、隨機與循環播放"),
              pane: "Privacy_Automation", state: { automation("com.apple.Music") }),
-        Item(id: "spotify", title: "自動化（Spotify）", icon: "music.note", uses: "Spotify 的歌詞與播放控制",
+        Item(id: "spotify", title: String(localized: "自動化（Spotify）"), icon: "music.note", uses: String(localized: "Spotify 的歌詞與播放控制"),
              pane: "Privacy_Automation", state: { automation(MusicTracker.spotifyID) },
              applies: { NSWorkspace.shared.urlForApplication(withBundleIdentifier: MusicTracker.spotifyID) != nil }),
-        Item(id: "paste", title: "從其他 App 貼上", icon: "doc.on.clipboard", uses: "剪貼簿歷史",
+        Item(id: "paste", title: String(localized: "從其他 App 貼上"), icon: "doc.on.clipboard", uses: String(localized: "剪貼簿歷史"),
              pane: "Privacy_Pasteboard", state: { paste() }),
     ]
 

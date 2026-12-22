@@ -23,7 +23,7 @@ public struct NotchRootView: View {
     /// The 額度 page's side (0 額度, 1 用量, 2 時段), kept here so a swipe runs through tabs and sides as one row.
     @State private var quotaSide = LaunchArgs.all.contains("--test-hours") ? 2 : LaunchArgs.all.contains("--test-usage") ? 1 : 0
     /// The pages in the order they are shown (the first `leftTabs` left of the notch). ⌥1… follow this order.
-    static let tabs: [(id: Int, title: String, icon: String)] = [(0, "歌詞", "music.note"), (2, "計時", "timer"), (6, "控制", "slider.horizontal.3"), (7, "額度", "sparkles"), (3, "行事曆", "calendar"), (4, "暫存", "tray.full"), (5, "系統", "gauge.with.dots.needle.50percent")]
+    static let tabs: [(id: Int, title: String, icon: String)] = [(0, String(localized: "歌詞"), "music.note"), (2, String(localized: "計時"), "timer"), (6, String(localized: "控制"), "slider.horizontal.3"), (7, String(localized: "額度"), "sparkles"), (3, String(localized: "行事曆"), "calendar"), (4, String(localized: "暫存"), "tray.full"), (5, String(localized: "系統"), "gauge.with.dots.needle.50percent")]
 
     public init() {}
 
@@ -401,8 +401,9 @@ public struct NotchRootView: View {
     }
 
     private func meetingTrailing(_ m: CalendarService.Item) -> some View {
-        Text(CalendarService.countdown(to: m.start, now: calendar.now).replacingOccurrences(of: " 分鐘後", with: " 分"))
+        Text(CalendarService.countdown(to: m.start, now: calendar.now, short: true))
             .font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundColor(m.color).lineLimit(1)
+            .minimumScaleFactor(0.55).padding(.horizontal, 2)   // English is longer than the capsule's 40pt wing
             .contentTransition(.numericText(countsDown: true))
     }
 
@@ -463,6 +464,7 @@ public struct NotchRootView: View {
             }
         }
         .font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundColor(n.tint).lineLimit(1)
+        .minimumScaleFactor(0.55).padding(.horizontal, 2)
     }
 
     /// The island swells a little and springs back.

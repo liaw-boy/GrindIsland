@@ -52,9 +52,9 @@ final class MediaUse: ObservableObject {
         let name = app.map { String($0.replacingOccurrences(of: "\n", with: " ").prefix(30)) }
         switch kind {
         case .mic:
-            return IslandNotice(icon: "mic.fill", tint: .orange, title: "麥克風使用中", detail: name ?? "有 App 開始使用麥克風", trailing: "●")
+            return IslandNotice(icon: "mic.fill", tint: .orange, title: String(localized: "麥克風使用中"), detail: name ?? String(localized: "有 App 開始使用麥克風"), trailing: "●")
         case .camera:
-            return IslandNotice(icon: "video.fill", tint: .green, title: "相機使用中", detail: "有 App 開始使用相機", trailing: "●")
+            return IslandNotice(icon: "video.fill", tint: .green, title: String(localized: "相機使用中"), detail: String(localized: "有 App 開始使用相機"), trailing: "●")
         }
     }
 

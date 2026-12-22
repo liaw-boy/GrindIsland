@@ -93,7 +93,7 @@ final class BrightnessMonitor {
     static func notice(level: Float, keyboard: Bool) -> IslandNotice {
         let pct = Int((min(max(level, 0), 1) * 100).rounded())
         let icon = keyboard ? (pct == 0 ? "light.min" : "light.max") : "sun.max.fill"
-        return IslandNotice(icon: icon, tint: .white, title: keyboard ? "鍵盤亮度" : "螢幕亮度", detail: "\(pct)%",
+        return IslandNotice(icon: icon, tint: .white, title: keyboard ? String(localized: "鍵盤亮度") : String(localized: "螢幕亮度"), detail: "\(pct)%",
                             trailing: "\(pct)", meter: Double(pct) / 100)
     }
 

@@ -266,11 +266,14 @@ final class AIUsage: ObservableObject {
     /// "36 分" / "5 小時" / "3 天": a time span that cannot be misread as a clock time.
     static func span(_ seconds: TimeInterval) -> String {
         let s = max(0, whole(seconds))
-        return s < 3600 ? "\(max(1, s / 60)) 分" : s < 86_400 ? "\(s / 3600) 小時" : "\(s / 86_400) 天"
+        return s < 3600 ? String(localized: "\(max(1, s / 60)) 分") : s < 86_400 ? String(localized: "\(s / 3600) 小時") : String(localized: "\(String(s / 86_400)) 天")
     }
 
-    /// "5,652 萬" / "3.1 億" / "8,200": tokens the way they are read in Chinese.
-    static func tokens(_ n: Int) -> String {
+    /// "5,652 萬" / "3.1 億" / "8,200": tokens the way they are read in Chinese; "56.5M" in English.
+    static func tokens(_ n: Int, chinese: Bool = AppLanguage.showsChinese) -> String {
+        guard chinese else {
+            return n.formatted(.number.notation(.compactName).precision(.significantDigits(1...3)).locale(Locale(identifier: "en_US")))
+        }
         if n >= 100_000_000 { return String(format: "%.1f 億", Double(n) / 100_000_000) }
         if n >= 10_000 { return "\((n / 10_000).formatted()) 萬" }
         return n.formatted()

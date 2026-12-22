@@ -9,10 +9,10 @@ enum IslandStyle: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var label: String {
         switch self {
-        case .auto: return "自動"
-        case .notch: return "瀏海"
-        case .capsule: return "膠囊"
-        case .attached: return "融合"
+        case .auto: return String(localized: "自動")
+        case .notch: return String(localized: "瀏海")
+        case .capsule: return String(localized: "膠囊")
+        case .attached: return String(localized: "融合")
         }
     }
 }

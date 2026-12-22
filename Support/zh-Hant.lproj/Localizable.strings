@@ -1,0 +1,2 @@
+/* The strings in the code are Traditional Chinese already; the table only has to exist for macOS to offer the language. */
+"萬" = "萬";

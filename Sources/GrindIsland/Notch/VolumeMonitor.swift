@@ -198,7 +198,7 @@ final class VolumeMonitor {
         let pct = muted ? 0 : Int((volume * 100).rounded())
         // One symbol whose waves fill with the level (its variable value), so the speaker never moves sideways.
         let icon = pct == 0 ? "speaker.slash.fill" : "speaker.wave.3.fill"
-        return IslandNotice(icon: icon, tint: .white, title: "音量", detail: muted ? "靜音" : "\(pct)%",
+        return IslandNotice(icon: icon, tint: .white, title: String(localized: "音量"), detail: muted ? String(localized: "靜音") : "\(pct)%",
                             trailing: "\(pct)", meter: Double(pct) / 100)
     }
 
@@ -220,11 +220,11 @@ final class VolumeMonitor {
         let builtIn = transport == kAudioDeviceTransportTypeBuiltIn
         // Only one earbud out (the other in the case or away): say which, with that side's own icon.
         let side: String? = battery.flatMap { b in b.left != nil && b.right == nil ? "left" : b.right != nil && b.left == nil ? "right" : nil }
-        let budsLabel = side == "left" ? "左耳" : side == "right" ? "右耳" : "耳機"
-        let levels = [battery?.buds.map { "\(budsLabel) \($0)%" }, battery?.case_.map { "盒 \($0)%" }].compactMap { $0 }
-        var n = IslandNotice(icon: icon, tint: .white, title: builtIn ? "輸出" : "已連線",
+        let budsLabel = side == "left" ? String(localized: "左耳") : side == "right" ? String(localized: "右耳") : String(localized: "耳機")
+        let levels = [battery?.buds.map { "\(budsLabel) \($0)%" }, battery?.case_.map { String(localized: "盒 \($0)%") }].compactMap { $0 }
+        var n = IslandNotice(icon: icon, tint: .white, title: builtIn ? String(localized: "輸出") : String(localized: "已連線"),
                              detail: ([shown] + levels).joined(separator: " · "),
-                             trailing: builtIn ? "喇叭" : battery?.buds.map { "\($0)%" } ?? "✓")
+                             trailing: builtIn ? String(localized: "喇叭") : battery?.buds.map { "\($0)%" } ?? "✓")
         let wireless = transport == kAudioDeviceTransportTypeBluetooth || transport == kAudioDeviceTransportTypeBluetoothLE
         if wireless && icon != "headphones" {
             let caseIcon = battery?.productID.flatMap { model(productID: $0)?.caseIcon }
