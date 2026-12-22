@@ -237,6 +237,7 @@
 "%+.2f 秒" = "%+.2f s";
 "%lld 個" = "%lld";
 "%lld 副" = "%lld";
+"%lld 筆" = "%lld";
 "%lld 筆・約 %@" = "%1$lld · about %2$@";
 "%lld 首" = "%lld";
 "1 天" = "1 day";
@@ -269,7 +270,7 @@
 "展開後的分頁" = "Tabs When Expanded";
 "展開後的分頁：歌詞、計時、控制、額度、行事曆、暫存、系統。把檔案拖到瀏海會直接打開暫存。" = "Tabs when expanded: Lyrics, Timer, Controls, Limits, Calendar, Shelf, System. Dragging a file to the notch opens Shelf directly.";
 "島上提示" = "Island Notices";
-"島打開時：⌥1～⌥6 依順序切換分頁、Esc 收起。這幾個鍵只在島打開時使用，平常不會佔用。" = "While the island is open: ⌥1–⌥6 switch tabs in order, Esc closes it. These keys are only taken while the island is open.";
+"島打開時：⌥1～⌥7 依順序切換分頁、Esc 收起。這幾個鍵只在島打開時使用，平常不會佔用。" = "While the island is open: ⌥1–⌥7 switch tabs in order, Esc closes it. These keys are only taken while the island is open.";
 "工具" = "Tools";
 "工具快捷鍵" = "Tool shortcuts";
 "左右" = "Side by side";

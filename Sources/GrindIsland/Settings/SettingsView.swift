@@ -180,7 +180,7 @@ struct SettingsView: View {
                 row("開關島") {
                     IslandMenu(selection: $s.islandHotkey, options: HotKeys.choices.map { ($0.id, $0.label) })
                 }
-                Text("島打開時：⌥1～⌥6 依順序切換分頁、Esc 收起。這幾個鍵只在島打開時使用，平常不會佔用。")
+                Text("島打開時：⌥1～⌥7 依順序切換分頁、Esc 收起。這幾個鍵只在島打開時使用，平常不會佔用。")
                     .font(.system(size: 11)).foregroundColor(K.secondary).fixedSize(horizontal: false, vertical: true)
                 Toggle(isOn: $s.toolHotkeys) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -412,7 +412,8 @@ struct SettingsView: View {
                 dataRow("耳機型號記錄", "讓耳機重新連線時立刻顯示正確型號", "\(modelsKnown) 副", empty: modelsKnown == 0) {
                     VolumeMonitor.forgetModels(); modelsKnown = 0
                 }
-                dataRow("剪貼簿歷史", "只在記憶體，超過保留時間自動清掉", "\(clip.items.count) 筆・約 \(ByteCountFormatter.string(fromByteCount: Int64(clip.bytes), countStyle: .memory))", empty: clip.items.isEmpty) {
+                dataRow("剪貼簿歷史", "只在記憶體，超過保留時間自動清掉",
+                        clip.items.isEmpty ? "\(0) 筆" : "\(clip.items.count) 筆・約 \(ByteCountFormatter.string(fromByteCount: Int64(clip.bytes), countStyle: .memory))", empty: clip.items.isEmpty) {
                     clip.clear()
                 }
             }
