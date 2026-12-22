@@ -141,4 +141,17 @@ final class SingleEarbudTests: XCTestCase {
         XCTAssertEqual(both.icon, "airpods.gen3")
         XCTAssertTrue(both.detail.contains("耳機 70%"))
     }
+
+    func testLongNoticeStaysUntilItHasScrolled() {
+        func seconds(_ detail: String, meter: Double? = nil) -> TimeInterval {
+            NoticeCenter.duration(IslandNotice(icon: "bell", tint: .white, title: "Title", detail: detail, trailing: "", meter: meter),
+                                  seconds: 2.5)
+        }
+        XCTAssertEqual(seconds("Short"), 2.5)
+        let long = seconds(String(repeating: "word ", count: 14))
+        XCTAssertGreaterThan(long, 2.5)
+        XCTAssertLessThan(long, 12)
+        XCTAssertEqual(seconds(String(repeating: "word ", count: 500)), 12, "never stays for minutes")
+        XCTAssertEqual(seconds(String(repeating: "word ", count: 500), meter: 0.5), 2.5, "a bar has no text to scroll")
+    }
 }

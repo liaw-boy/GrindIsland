@@ -423,6 +423,7 @@ public struct NotchRootView: View {
     private var timerTrailing: some View {
         Text(FocusClock.format(focus.clock.remaining(at: focus.now)))
             .font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundColor(focus.tint)
+            .lineLimit(1).minimumScaleFactor(0.55).padding(.horizontal, 8)   // as clear of the island's edge as the ring
             .contentTransition(.numericText(countsDown: true))
             .animation(.snappy, value: Int(focus.clock.remaining(at: focus.now)))
     }

@@ -122,7 +122,7 @@ final class ScreenRecorder: ObservableObject {
     /// Could not start: most likely no Screen Recording permission yet.
     private static func cannotRecord() {
         NoticeCenter.shared.post(IslandNotice(icon: "exclamationmark.triangle.fill", tint: .orange, title: String(localized: "無法錄影"),
-                                              detail: String(localized: "到「系統設定 › 隱私權與安全性 › 螢幕與系統錄音」允許 GrindIsland"), trailing: "!"), seconds: 12)   // long: time to scroll through
+                                              detail: String(localized: "到「系統設定 › 隱私權與安全性 › 螢幕與系統錄音」允許 GrindIsland"), trailing: "!"), seconds: 5)
     }
 
     /// "螢幕錄影 2026-11-02 21.05.33.mov", like macOS names its own recordings.

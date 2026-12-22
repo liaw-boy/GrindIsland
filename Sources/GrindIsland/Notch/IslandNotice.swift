@@ -137,12 +137,23 @@ final class NoticeCenter: ObservableObject {
         DispatchQueue.main.async { [self] in hideTimer?.invalidate(); current = nil }
     }
 
-    /// Shows `notice` for `seconds` (replacing any notice already showing).
+    /// `seconds`, or longer when the text is wider than the narrowest row (the capsule's 260pt) and has to scroll:
+    /// `FlowingKaraokeView` waits 0.8s, then moves 34pt/s. At most 12s, for texts of any length (a meeting's title).
+    static func duration(_ notice: IslandNotice, seconds: TimeInterval) -> TimeInterval {
+        guard notice.meter == nil else { return seconds }
+        func width(_ s: String, _ weight: NSFont.Weight) -> CGFloat {
+            (s as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 11.5, weight: weight)]).width
+        }
+        let overflow = width("\(notice.title):", .bold) + 5 + width(notice.detail, .medium) - 260
+        return overflow <= 0 ? seconds : max(seconds, min(12, 0.8 + Double(overflow + 14) / 34 + 1.5))
+    }
+
+    /// Shows `notice` for `seconds` (replacing any notice already showing), longer if its text has to scroll.
     func post(_ notice: IslandNotice, seconds: TimeInterval = 4) {
         DispatchQueue.main.async { [self] in
             current = notice
             hideTimer?.invalidate()
-            hideTimer = Timer.commonModeTimer(interval: seconds, repeats: false) { [weak self] _ in self?.current = nil }
+            hideTimer = Timer.commonModeTimer(interval: Self.duration(notice, seconds: seconds), repeats: false) { [weak self] _ in self?.current = nil }
         }
     }
 }
