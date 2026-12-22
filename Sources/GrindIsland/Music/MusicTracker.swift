@@ -62,6 +62,23 @@ struct PlayerReading: Equatable {
     var artworkURL: String?
 }
 
+/// At most one poll waits in the queue, so polls do not pile up behind a player that hangs.
+final class PollGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var queued = false
+
+    /// False when a poll is already waiting.
+    func enqueue() -> Bool {
+        lock.withLock {
+            defer { queued = true }
+            return !queued
+        }
+    }
+
+    /// Call when the poll starts, not when it ends: a notification arriving while it runs still gets its own poll.
+    func started() { lock.withLock { queued = false } }
+}
+
 public final class MusicTracker: ObservableObject, @unchecked Sendable {
     public static let shared = MusicTracker()
 
@@ -87,7 +104,8 @@ public final class MusicTracker: ObservableObject, @unchecked Sendable {
     private var pollTimer: Timer?
     private var playerInfoObserver: NSObjectProtocol?
     private var idleStreak = 0    // consecutive polls without a track (main thread)
-    private var polling = false   // only touched on `queue`: skip a poll while one is still running
+    private var tick = 0          // timer ticks (main thread)
+    private let pollGate = PollGate()
     private var pollScript: NSAppleScript?   // only touched on `queue`
     private var spotifyScript: NSAppleScript?   // only touched on `queue`; compiled only once Spotify runs
     private var queueSource: PlayerSource = .music   // `source` as seen on `queue`
@@ -125,7 +143,10 @@ public final class MusicTracker: ObservableObject, @unchecked Sendable {
         poll()
         DispatchQueue.main.async { [weak self] in
             self?.pollTimer = Timer.commonModeTimer(interval: 0.5, repeats: true) { [weak self] _ in
-                self?.poll()
+                guard let self = self else { return }
+                self.tick += 1
+                if Self.shouldPoll(tick: self.tick, playing: self.isPlaying, expanded: NotchGeometry.anyExpanded,
+                                   idleStreak: self.idleStreak) { self.poll() }
             }
         }
         // Music posts this on track change, play and pause: sync immediately instead of waiting for the timer.
@@ -215,11 +236,18 @@ public final class MusicTracker: ObservableObject, @unchecked Sendable {
         return result ?? "IDLE"
     }
 
+    /// Whether this timer tick asks the players. Nothing playing and nobody looking: every 4th tick (2 s) is enough,
+    /// as both players announce play, pause and track changes themselves. After 1-2 empty answers it goes back to
+    /// the full pace, so a player that quit is confirmed gone quickly.
+    static func shouldPoll(tick: Int, playing: Bool, expanded: Bool, idleStreak: Int) -> Bool {
+        playing || expanded || (1...2).contains(idleStreak) || tick % 4 == 0
+    }
+
     public func poll() {
+        guard pollGate.enqueue() else { return }
         queue.async { [weak self] in
-            guard let self = self, !self.polling else { return }
-            self.polling = true
-            defer { self.polling = false }
+            guard let self = self else { return }
+            self.pollGate.started()
 
             let music = Self.parseReading(self.run(&self.pollScript, Self.musicPollSource), source: .music)
             // Only while Spotify runs: its script is compiled against Spotify's dictionary, and compiling it without
@@ -254,7 +282,8 @@ public final class MusicTracker: ObservableObject, @unchecked Sendable {
                 if !self.hasTrack { self.hasTrack = true }
                 let sourceChanged = self.source != src
                 if sourceChanged { self.source = src }
-                self.isFavorited = r.favorited
+                // Assign only what changed: every assignment to a @Published redraws the whole island.
+                if r.favorited != self.isFavorited { self.isFavorited = r.favorited }
                 // Right after a click the player still reports the old shuffle / repeat for a moment: keep what was clicked.
                 if let sh = r.shuffle, let rp = r.repeatMode, CACurrentMediaTime() > self.modeHoldUntil {
                     if sh != self.shuffle { self.shuffle = sh }
@@ -265,7 +294,7 @@ public final class MusicTracker: ObservableObject, @unchecked Sendable {
                 let artChanged = r.artworkURL != self.artworkURL
                 self.artworkURL = r.artworkURL
 
-                self.isPlaying = r.playing
+                if stateChanged { self.isPlaying = r.playing }
 
                 // Re-anchor on track/state change, while paused (position must not drift), or when the
                 // extrapolated clock disagrees with the player by more than 0.5s (seek).
@@ -275,13 +304,9 @@ public final class MusicTracker: ObservableObject, @unchecked Sendable {
                     self.anchorPosition = r.position
                 }
 
-                self.currentTrack = TrackInfo(
-                    title: r.title,
-                    artist: r.artist,
-                    duration: r.duration,
-                    position: self.livePosition(),
-                    isPlaying: r.playing
-                )
+                // No position here (it changes on every poll): read `livePosition()`.
+                let track = TrackInfo(title: r.title, artist: r.artist, duration: r.duration, isPlaying: r.playing)
+                if track != self.currentTrack { self.currentTrack = track }
 
                 if trackChanged || artChanged { self.artworkTries = 0 }
                 // A missing cover is retried every second a few times (Music often has no artwork yet right after a change), not all song long.

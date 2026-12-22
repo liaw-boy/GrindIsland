@@ -7,6 +7,26 @@ final class PlayerSourceTests: XCTestCase {
                       favorited: false, shuffle: nil, repeatMode: nil, artworkURL: nil)
     }
 
+    func testPollsSlowlyOnlyWhenNothingPlaysAndNobodyLooks() {
+        func polls(playing: Bool = false, expanded: Bool = false, idleStreak: Int = 0) -> Int {
+            (1...8).filter { MusicTracker.shouldPoll(tick: $0, playing: playing, expanded: expanded, idleStreak: idleStreak) }.count
+        }
+        XCTAssertEqual(polls(playing: true), 8)
+        XCTAssertEqual(polls(expanded: true), 8)
+        XCTAssertEqual(polls(), 2, "paused: every 2 s")
+        XCTAssertEqual(polls(idleStreak: 1), 8, "a player that just went away is confirmed at full pace")
+        XCTAssertEqual(polls(idleStreak: 2), 8)
+        XCTAssertEqual(polls(idleStreak: 3), 2)
+    }
+
+    func testOnlyOnePollWaitsAndTheNextOneIsNotLost() {
+        let gate = PollGate()
+        XCTAssertTrue(gate.enqueue())
+        XCTAssertFalse(gate.enqueue(), "one is already waiting")
+        gate.started()
+        XCTAssertTrue(gate.enqueue(), "a request during a running poll gets its own")
+    }
+
     func testParsesMusicLine() {
         let r = MusicTracker.parseReading("Demo Song|||Demo Artist|||245.5|||12.25|||playing|||1|||0|||all", source: .music)
         XCTAssertEqual(r?.title, "Demo Song")
