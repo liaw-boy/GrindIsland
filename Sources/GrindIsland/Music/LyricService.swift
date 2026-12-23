@@ -92,7 +92,7 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
     /// True from the moment a track change starts a lyric search until it finishes (found or not).
     @Published public var isLoading: Bool = false
 
-    private var payloadMemo: [String: LyricPayload] = [:]
+    var payloadMemo: [String: LyricPayload] = [:]
     private var missCache: [String: Date] = [:]
     private var fetchGeneration = 0
     private var activeTitle: String = ""
@@ -317,6 +317,9 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
                     if let payload = payload {
                         self.payloadMemo[cacheKey] = payload
                         LyricCache.shared.store(key: cacheKey, payload: payload)
+                    } else if let known = self.payloadMemo[cacheKey] {
+                        show(known)   // "重新抓取" while offline, or nothing better found: keep the lyrics we had
+                        return
                     } else {
                         self.missCache[cacheKey] = Date()
                         // A miss can be a dropped connection (just woke up, a source timed out): one retry in 20 s.
@@ -328,8 +331,8 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
                             }
                         }
                     }
+                    show(payload)
                 }
-                show(payload)
             }
         }
     }
@@ -528,6 +531,17 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
         for line in (translationLrc ?? "").components(separatedBy: "\n") where transMap.count < maxLRCLines {
             guard let (times, text) = timeTags(line), isLyricText(text) else { continue }
             for t in times.prefix(maxLRCLines - transMap.count) { transMap[t] = text }
+        }
+
+        // Bilingual files (many on LRCLIB) give the translation as a second line with the same time. Kept as two lines,
+        // the original would last 0 s and only the translation would ever show.
+        if transMap.isEmpty {
+            var originals: [(time: Double, text: String)] = [], pairs: [Double: String] = [:]
+            for l in rawLines {
+                if originals.last?.time == l.time { pairs[l.time] = l.text } else { originals.append(l) }
+            }
+            // Only when it is the file's pattern: a few shared times are two voices, not translations.
+            if pairs.count * 2 >= originals.count { rawLines = originals; transMap = pairs }
         }
 
         // Build LyricLine array with endTimes

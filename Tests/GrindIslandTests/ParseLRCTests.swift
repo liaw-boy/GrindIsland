@@ -63,6 +63,15 @@ final class ParseLRCTests: XCTestCase {
         let doc = LyricService.parseLRC(lrc: "[00:01.00]a\r\n[00:02.00]b\r\n", translationLrc: nil)
         XCTAssertEqual(doc.lines.map(\.text), ["a", "b"])
     }
+
+    func testBilingualFileWithTwoLinesAtOneTime() {
+        let doc = LyricService.parseLRC(lrc: "[00:10.00]hello\n[00:10.00]你好\n[00:14.00]bye\n[00:14.00]再見", translationLrc: nil)
+        XCTAssertEqual(doc.lines.map(\.text), ["hello", "bye"])
+        XCTAssertEqual(doc.lines.map(\.translation), ["你好", "再見"])
+        XCTAssertEqual(doc.lines[0].endTime, 14, accuracy: 0.001)
+        let duet = LyricService.parseLRC(lrc: "[00:01.00]a\n[00:01.00]b\n[00:02.00]c\n[00:03.00]d", translationLrc: nil)
+        XCTAssertEqual(duet.lines.map(\.text), ["a", "b", "c", "d"], "a single shared time is not a translation")
+    }
 }
 
 final class NoticeInTranslationTests: XCTestCase {
