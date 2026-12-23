@@ -7,7 +7,7 @@ import ScreenCaptureKit
 final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
     struct Options: Equatable { var systemAudio: Bool; var microphone: Bool }
 
-    private let queue = DispatchQueue(label: "com.grindisland.capture")
+    let queue = DispatchQueue(label: "com.grindisland.capture")
     private var stream: SCStream?        // queue
     private var writer: AVAssetWriter?
     private var video: AVAssetWriterInput?
@@ -22,7 +22,8 @@ final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
     private var resumedAt: CMTime?       // queue: samples captured before this (delivered late) are dropped
     private var offset = CMTime.zero     // queue: total paused time, taken off every timestamp so the movie has no gap
     private var ended: ((Bool) -> Void)? // queue
-    private var closed: (() -> Void)?    // queue: called on the writer's thread once the file is closed (quitting)
+    private var closed: (() -> Void)?    // queue: called once the file is closed (quitting)
+    private var fileClosed = false       // queue: nothing left to wait for when quitting
     private var stopRequested = false    // queue: stop came while still starting; stop right after the stream starts
 
     /// Whether this macOS can record the microphone along with the screen.
@@ -37,7 +38,7 @@ final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
     /// Recording permission yet). After a start, `ended(saved)` reports once the file is closed. Both on main.
     func start(displayID: CGDirectDisplayID, scale: CGFloat, to url: URL, options: Options,
                ready: @escaping (Bool) -> Void, ended: @escaping (Bool) -> Void) {
-        queue.sync { self.ended = ended }
+        onEnd(ended)
         Task {
             var created = false   // only delete the file this attempt made, never one that was already there
             do {
@@ -91,12 +92,7 @@ final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
                 if sound != nil && !tapped { try stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: queue) }
                 if #available(macOS 15.0, *), mic != nil { try stream.addStreamOutput(self, type: .microphone, sampleHandlerQueue: queue) }
 
-                queue.sync {
-                    self.writer = writer; self.video = video; self.sound = sound; self.mic = mic
-                    self.sessionStarted = false; self.finishing = false; self.audioSince = nil; self.videoSince = nil
-                    self.pausedAt = nil; self.resumedAt = nil; self.offset = .zero
-                    writer.startWriting()
-                }
+                begin(writer, video: video, sound: sound, mic: mic)
                 try await stream.startCapture()
                 let stopNow: Bool = queue.sync { self.stream = stream; return self.stopRequested }
                 // Stopped (quitting) while starting: close the empty file now; `ended` reports it, no `ready`.
@@ -106,6 +102,7 @@ final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
                 takeStreamAndTap().tap?.stop()
                 let closed: (() -> Void)? = queue.sync {
                     self.writer?.cancelWriting(); self.writer = nil; self.ended = nil
+                    self.fileClosed = true
                     defer { self.closed = nil }
                     return self.closed
                 }
@@ -116,15 +113,27 @@ final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
         }
     }
 
+    func onEnd(_ ended: @escaping (Bool) -> Void) { queue.sync { self.ended = ended } }
+
+    /// Opens the movie: from here on samples are written (apart from `start` so tests need no screen).
+    func begin(_ writer: AVAssetWriter, video: AVAssetWriterInput, sound: AVAssetWriterInput? = nil, mic: AVAssetWriterInput? = nil) {
+        queue.sync {
+            self.writer = writer; self.video = video; self.sound = sound; self.mic = mic
+            self.sessionStarted = false; self.finishing = false; self.fileClosed = false; self.audioSince = nil; self.videoSince = nil
+            self.pausedAt = nil; self.resumedAt = nil; self.offset = .zero
+            writer.startWriting()
+        }
+    }
+
     /// `closed` runs off the main thread once the file is closed (or could not be).
     func stop(closed: (() -> Void)? = nil) {
-        let closing: Bool = queue.sync {
-            if finishing { return true }   // already closed (or closing) after an error: nothing to wait for
-            if let closed { self.closed = closed }
+        let done: Bool = queue.sync {
+            if fileClosed { return true }
+            if let closed { self.closed = closed }   // still being written (stopped a moment ago): called when it is closed
             stopRequested = true
             return false
         }
-        if closing { closed?(); return }
+        if done { closed?(); return }
         let (s, t) = takeStreamAndTap()
         guard let s = s else { return }
         t?.stop()
@@ -187,7 +196,10 @@ final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
         return out
     }
 
-    func stream(_ stream: SCStream, didOutputSampleBuffer raw: CMSampleBuffer, of type: SCStreamOutputType) {
+    func stream(_ stream: SCStream, didOutputSampleBuffer raw: CMSampleBuffer, of type: SCStreamOutputType) { write(raw, type) }
+
+    /// One captured sample (on `queue`).
+    func write(_ raw: CMSampleBuffer, _ type: SCStreamOutputType) {
         guard raw.isValid, !finishing, let writer = writer, writer.status == .writing else { return }
         if type == .audio { appendSound(raw); return }
         guard let sample = unpaused(raw) else { return }
@@ -225,13 +237,19 @@ final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
     }
 
     /// Closes the file once (stop and an error can both lead here).
-    private func finish() {
+    func finish() {
         queue.async {
             guard !self.finishing, let writer = self.writer else { return }
             self.finishing = true
-            let done = self.ended, closed = self.closed
-            self.ended = nil; self.closed = nil
-            let report: (Bool) -> Void = { saved in closed?(); DispatchQueue.main.async { done?(saved) } }
+            let done = self.ended
+            self.ended = nil
+            let report: (Bool) -> Void = { saved in
+                self.queue.async {
+                    self.fileClosed = true
+                    self.closed?(); self.closed = nil
+                    DispatchQueue.main.async { done?(saved) }
+                }
+            }
             guard self.sessionStarted, writer.status == .writing else {
                 writer.cancelWriting()
                 try? FileManager.default.removeItem(at: writer.outputURL)
