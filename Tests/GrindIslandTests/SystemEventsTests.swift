@@ -17,6 +17,28 @@ final class SystemEventsTests: XCTestCase {
         XCTAssertEqual(SystemEvents.displayNotice(old: ["Built-in"], new: ["Built-in", "Studio Display"])?.title, "已連接螢幕")
         XCTAssertEqual(SystemEvents.displayNotice(old: ["Built-in", "Studio Display"], new: ["Built-in"])?.detail, "Studio Display")
         XCTAssertNil(SystemEvents.displayNotice(old: ["Built-in"], new: ["Built-in"]))
+        // Two of one model: the names change with the number of them.
+        let two = ["Built-in", "Demo 27 (1)", "Demo 27 (2)"], one = ["Built-in", "Demo 27"]
+        XCTAssertEqual(SystemEvents.displayNotice(old: two, new: one)?.title, "已中斷螢幕")
+        XCTAssertEqual(SystemEvents.displayNotice(old: one, new: two)?.title, "已連接螢幕")
+        XCTAssertEqual(SystemEvents.displayNotice(old: ["Demo"], new: ["Demo", "Demo"])?.title, "已連接螢幕")
+    }
+
+    func testShortDropsInARowAreNotAnnounced() {
+        let center = NoticeCenter.shared
+        center.dismiss()
+        let events = SystemEvents()
+        let on = Net(online: true, kind: "Wi-Fi"), off = Net(online: false, kind: "Wi-Fi")
+        func wait(_ s: TimeInterval) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
+        events.netChanged(on)
+        events.netChanged(off)
+        wait(1)
+        events.netChanged(on)
+        wait(1)
+        events.netChanged(off)
+        wait(1.5)   // 3.5 s after the first drop, 1.5 s into the second
+        XCTAssertNil(center.current)
+        events.netChanged(on)
     }
 
     func testThermalOnlyWhenGettingWorse() {
