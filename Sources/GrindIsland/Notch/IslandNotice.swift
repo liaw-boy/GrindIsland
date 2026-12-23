@@ -3,7 +3,7 @@ import Foundation
 import SwiftUI
 
 /// A short-lived message from the Mac itself (charging, a timer finishing, an upcoming meeting...), shown in the
-/// collapsed island in place of the music for a few seconds. Agent notices still take priority.
+/// collapsed island in place of the music for a few seconds.
 struct IslandNotice: Equatable {
     var icon: String          // SF Symbol for the left wing
     var tint: Color
@@ -178,8 +178,7 @@ final class NoticeCenter: ObservableObject {
             var notice = notice
             notice.detail = Self.oneLine(notice.detail)
             current = notice
-            // While recording a notice covers the pause / stop buttons: never longer than asked for.
-            time = ScreenRecorder.shared.recording ? seconds : Self.duration(notice, seconds: seconds)
+            time = Self.duration(notice, seconds: seconds)
             hide(after: time)
         }
     }

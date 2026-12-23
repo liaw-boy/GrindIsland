@@ -193,7 +193,7 @@ public struct NotchRootView: View {
     // MARK: - Compact Notch Mode
     /// What the collapsed island shows, most important first:
     /// 1. A Mac notice (volume, brightness, charging, AirPods…): it lasts seconds, and what you just adjusted must
-    ///    answer at once, so it goes over everything.
+    ///    answer at once, so it goes over everything (but while recording only as the text between the wings).
     /// 2. A screen recording, 3. a meeting about to start, 4. music, 5. the focus timer.
     private var sysNotice: IslandNotice? { notices.current }
     /// The focus timer owns the collapsed bar when it runs and no music plays (with music it sits in the right wing).
@@ -204,8 +204,8 @@ public struct NotchRootView: View {
         return !musicTracker.isPlaying || m.start.timeIntervalSince(calendar.now) <= 120 ? m : nil
     }
     /// What the collapsed island is showing: 0 music, 2 a Mac notice, 3 the focus timer, 4 a meeting about to start,
-    /// 5 a screen recording. Ranked as described at `sysNotice` (a recording right after the Mac notice: its stop
-    /// button must stay at hand).
+    /// 5 a screen recording. Ranked as described at `sysNotice` (a recording right after the Mac notice; the
+    /// wings keep its pause and stop buttons all the time).
     private var noticeKind: Int {
         Self.rank(macNotice: notices.current != nil, meeting: meeting != nil,
                   timerAlone: focus.clock.isActive && !musicTracker.isPlaying, recording: recorder.recording)
@@ -221,6 +221,9 @@ public struct NotchRootView: View {
             .frame(width: 36, alignment: .center)
     }
 
+    /// While recording a notice has only the text row, so the new song's name does not take it.
+    private var showsBanner: Bool { songBanner && !(recorder.recording && sysNotice != nil) }
+
     private var recordingStop: some View {
         RecordControl(kind: .stop, live: !recorder.paused) { recorder.stop() }
     }
@@ -228,7 +231,7 @@ public struct NotchRootView: View {
     /// Identity of the compact lyric row: it changes (and so slides) with the lyric line, but not while a notification
     /// is showing, or the notice text would scroll every time the lyric moves on.
     private var lyricRowID: Int {
-        songBanner ? -1 : sysNotice != nil ? -5 : noticeKind == 5 ? -8 : noticeKind == 4 ? -7 : timerBar ? -6 : lyricService.isIntro ? -2 : lyricService.isInterlude ? -4 : lyricService.compactLineIndex
+        showsBanner ? -1 : sysNotice != nil ? -5 : noticeKind == 5 ? -8 : noticeKind == 4 ? -7 : timerBar ? -6 : lyricService.isIntro ? -2 : lyricService.isInterlude ? -4 : lyricService.compactLineIndex
     }
 
     private func compactNotchBar(width: CGFloat, swell: Bool) -> some View {
@@ -253,10 +256,10 @@ public struct NotchRootView: View {
                 // A ZStack, not an HStack with spacers: while one item swaps for another both exist for a moment,
                 // and side by side they pushed each other off centre. Overlapping, each stays at the wing's centre.
                 ZStack {
-                    if let sn = sysNotice {
-                        noticeIcon(sn).transition(.wingSwap)
-                    } else if noticeKind == 5 {
+                    if recorder.recording {
                         recordingIcon.transition(.wingSwap)
+                    } else if let sn = sysNotice {
+                        noticeIcon(sn).transition(.wingSwap)
                     } else if noticeKind == 4, let m = meeting {
                         meetingIcon(m).transition(.wingSwap)
                     } else if timerBar {
@@ -284,10 +287,10 @@ public struct NotchRootView: View {
                     .frame(width: geom.notchWidth, height: geom.notchHeight)
 
                 ZStack {   // overlapping, like the left wing
-                    if let sn = sysNotice {
-                        noticeTrailing(sn).transition(.wingSwap)
-                    } else if noticeKind == 5 {
+                    if recorder.recording {
                         recordingStop.padding(.trailing, 8).transition(.wingSwap)
+                    } else if let sn = sysNotice {
+                        noticeTrailing(sn).transition(.wingSwap)
                     } else if noticeKind == 4, let m = meeting {
                         meetingTrailing(m).transition(.wingSwap)
                     } else if timerBar {
@@ -338,10 +341,10 @@ public struct NotchRootView: View {
         let lyricWidth = width - 2 * side
         return HStack(spacing: 0) {
             ZStack {
-                if let sn = sysNotice {
-                    noticeIcon(sn).transition(.wingSwap)
-                } else if noticeKind == 5 {
+                if recorder.recording {
                     recordingIcon.transition(.wingSwap)
+                } else if let sn = sysNotice {
+                    noticeIcon(sn).transition(.wingSwap)
                 } else if noticeKind == 4, let m = meeting {
                     meetingIcon(m).transition(.wingSwap)
                 } else if timerBar {
@@ -375,10 +378,10 @@ public struct NotchRootView: View {
             .clipped()
 
             ZStack {
-                if let sn = sysNotice {
-                    noticeTrailing(sn).transition(.wingSwap)
-                } else if noticeKind == 5 {
+                if recorder.recording {
                     recordingStop.transition(.wingSwap)
+                } else if let sn = sysNotice {
+                    noticeTrailing(sn).transition(.wingSwap)
                 } else if noticeKind == 4, let m = meeting {
                     meetingTrailing(m).transition(.wingSwap)
                 } else if timerBar {
@@ -561,7 +564,7 @@ public struct NotchRootView: View {
             let page: Int? = switch noticeKind {
             case 3: 2
             case 4: 3
-            case 5: 6   // recording: the controls page has its stop button
+            case _ where recorder.recording: 6   // the controls page has the stop button
             default: nil
             }
             if let page, !settings.hiddenTabs.contains(page) { selectedTab = page }
@@ -582,25 +585,33 @@ public struct NotchRootView: View {
     @ViewBuilder
     private func compactLyricRows(width: CGFloat, tint: Color, lineIndex: Int) -> some View {
         VStack(alignment: .center, spacing: 1) {
-            if songBanner {
+            if showsBanner {
                 Text("\(musicTracker.currentTrack.title)  ·  \(musicTracker.currentTrack.artist)")
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundColor(tint)
                     .lineLimit(1)
             } else if let sn = sysNotice {
                 if let level = sn.meter {
-                    MeterBar(value: level).padding(.top, 4)
+                    HStack(spacing: 6) {
+                        if recorder.recording {   // no room on the wings: say here what the bar measures
+                            Image(systemName: sn.icon, variableValue: level).font(.system(size: 11, weight: .semibold)).foregroundColor(sn.tint)
+                        }
+                        MeterBar(value: level)
+                    }
+                    .padding(.top, recorder.recording ? 0 : 4)   // the icon is taller than the bar
                 } else {
                     HStack(spacing: 5) {
                         Text("\(sn.title):").font(.system(size: 11.5, weight: .bold)).foregroundColor(sn.tint)
                             .lineLimit(1).fixedSize()
                         // Too long for the row: it scrolls, so what to do about it (which setting…) can be read.
+                        // The charge is on the right wing, which a recording needs for its stop button.
+                        let detail = recorder.recording && sn.charging ? "\(sn.detail) \(sn.trailing)" : sn.detail
                         ViewThatFits(in: .horizontal) {
-                            Text(sn.detail).font(.system(size: 11.5, weight: .medium)).foregroundColor(.white).lineLimit(1)
+                            Text(detail).font(.system(size: 11.5, weight: .medium)).foregroundColor(.white).lineLimit(1)
                             if sn.isPreview {
-                                Text(sn.detail).font(.system(size: 11.5, weight: .medium)).foregroundColor(.white).lineLimit(1)
+                                Text(detail).font(.system(size: 11.5, weight: .medium)).foregroundColor(.white).lineLimit(1)
                             } else {
-                                FlowingKaraokeView(text: sn.detail, progress: 1, fontSize: 11.5, glow: false, weight: .medium)
+                                FlowingKaraokeView(text: detail, progress: 1, fontSize: 11.5, glow: false, weight: .medium)
                             }
                         }
                     }
@@ -695,6 +706,7 @@ public struct NotchRootView: View {
         }
         .padding(.horizontal, 22)   // keep text clear of the rounded bottom corners
         .frame(maxHeight: .infinity, alignment: .center)
+        .allowsHitTesting(false)   // text scrolled out of sight still took the clicks for the button it was over
     }
 
     // MARK: - Expanded Notch Mode (510x205)
