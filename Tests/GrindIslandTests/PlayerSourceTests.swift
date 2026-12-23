@@ -83,6 +83,26 @@ final class PlayerSourceTests: XCTestCase {
         XCTAssertEqual(MusicTracker.nextRepeat("all", source: .music), "one")
     }
 
+    func testAnotherVersionWithTheSameNameIsANewTrack() {
+        let old = TrackInfo(title: "Demo Song", artist: "Demo Artist", duration: 200, isPlaying: true)
+        XCTAssertFalse(MusicTracker.isNewTrack(old, reading(true)))
+        var live = reading(true)
+        live.duration = 262
+        XCTAssertTrue(MusicTracker.isNewTrack(old, live), "live version: its own lyrics and cover")
+        live.duration = 0
+        XCTAssertFalse(MusicTracker.isNewTrack(old, live), "length unknown for a moment")
+        XCTAssertTrue(MusicTracker.isNewTrack(old, reading(true, "Other Song")))
+    }
+
+    func testMissingSpotifyCoverDropsThePreviousSongsColour() {
+        let t = MusicTracker.shared   // never started: no cover address, as for a local file in Spotify
+        t.artworkTint = .red
+        t.currentArtwork = NSImage(size: NSSize(width: 1, height: 1))
+        t.fetchSpotifyArtwork()
+        XCTAssertNil(t.currentArtwork)
+        XCTAssertEqual(t.artworkTint, .white)
+    }
+
     func testOnlySpotifyCDNArtworkIsDownloaded() {
         XCTAssertNotNil(MusicTracker.allowedArtworkURL("https://i.scdn.co/image/ab67616d0000b273demo"))
         XCTAssertNotNil(MusicTracker.allowedArtworkURL("https://image-cdn-ak.spotifycdn.com/image/demo"))

@@ -289,7 +289,7 @@ public final class MusicTracker: ObservableObject, @unchecked Sendable {
                     if sh != self.shuffle { self.shuffle = sh }
                     if rp != self.repeatMode { self.repeatMode = rp }
                 }
-                let trackChanged = sourceChanged || self.currentTrack.title != r.title || self.currentTrack.artist != r.artist
+                let trackChanged = sourceChanged || Self.isNewTrack(self.currentTrack, r)
                 let stateChanged = (self.isPlaying != r.playing)
                 let artChanged = r.artworkURL != self.artworkURL
                 self.artworkURL = r.artworkURL
@@ -322,6 +322,13 @@ public final class MusicTracker: ObservableObject, @unchecked Sendable {
                 }
             }
         }
+    }
+
+    /// Two versions of a song (studio, live) can carry the same title and artist: the length tells them apart.
+    /// A length still unknown (0) is no difference.
+    static func isNewTrack(_ old: TrackInfo, _ new: PlayerReading) -> Bool {
+        old.title != new.title || old.artist != new.artist
+            || (old.duration > 0 && new.duration > 0 && abs(old.duration - new.duration) > 2)
     }
 
     /// Parses a poll script's line ("title|||artist|||duration|||position|||state|||fav|||shuffle|||repeat[|||art]").
@@ -489,9 +496,15 @@ public final class MusicTracker: ObservableObject, @unchecked Sendable {
                 guard self?.source == .music, self?.currentTrack.title == title, self?.currentTrack.artist == artist else { return }
                 if let img = img { self?.show(artwork: img) }
                 // No cover, or reading it failed: drop the previous track's (a failure is retried while it is nil).
-                else if self?.currentArtwork != nil { self?.currentArtwork = nil; self?.artworkTint = .white }
+                else if self?.currentArtwork != nil { self?.clearArtwork() }
             }
         }
+    }
+
+    /// No cover: its colour goes too, or the lyrics keep the previous song's.
+    private func clearArtwork() {
+        currentArtwork = nil
+        artworkTint = .white
     }
 
     private func show(artwork img: NSImage) {
@@ -500,8 +513,8 @@ public final class MusicTracker: ObservableObject, @unchecked Sendable {
     }
 
     /// Spotify gives only the cover's address: download it (Spotify's image servers only, https, small files).
-    private func fetchSpotifyArtwork() {
-        guard let wanted = artworkURL, let url = Self.allowedArtworkURL(wanted) else { currentArtwork = nil; return }
+    func fetchSpotifyArtwork() {
+        guard let wanted = artworkURL, let url = Self.allowedArtworkURL(wanted) else { clearArtwork(); return }
         var request = URLRequest(url: url, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 10)
         request.setValue("GrindIsland/1.0", forHTTPHeaderField: "User-Agent")
         URLSession.shared.dataTask(with: request) { [weak self] data, response, _ in
@@ -512,7 +525,7 @@ public final class MusicTracker: ObservableObject, @unchecked Sendable {
             let img = ok ? data.flatMap { $0.count < 5_000_000 ? NSImage(data: $0) : nil } : nil
             DispatchQueue.main.async {
                 guard let self = self, self.source == .spotify, self.artworkURL == wanted else { return }   // the song moved on
-                if let img = img { self.show(artwork: img) } else { self.currentArtwork = nil }
+                if let img = img { self.show(artwork: img) } else { self.clearArtwork() }
             }
         }.resume()
     }
