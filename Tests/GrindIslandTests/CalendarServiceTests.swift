@@ -34,6 +34,18 @@ final class CalendarServiceTests: XCTestCase {
         XCTAssertNil(CalendarService.meetingLink(url: URL(string: "https://example.com/x"), location: nil, notes: nil), "event URL must be a meeting host too")
         XCTAssertEqual(CalendarService.meetingLink(url: URL(string: "https://us02web.zoom.us/j/1"), location: nil, notes: nil)?.host, "us02web.zoom.us")
     }
+
+    func testNewEventDefaultStartStaysOnTheDay() {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "UTC")!
+        func at(_ d: Int, _ h: Int, _ m: Int) -> Date { cal.date(from: DateComponents(year: 2030, month: 1, day: d, hour: h, minute: m))! }
+        func start(_ now: Date, on day: Date) -> Date { CalendarService.defaultStart(on: day, now: now, calendar: cal) }
+        XCTAssertEqual(start(at(5, 14, 10), on: at(5, 0, 0)), at(5, 14, 30))
+        XCTAssertEqual(start(at(5, 23, 30), on: at(5, 0, 0)), at(5, 23, 30))
+        XCTAssertEqual(start(at(5, 23, 31), on: at(5, 0, 0)), at(5, 23, 31), "not 00:00, which the form would save as this morning")
+        XCTAssertEqual(start(at(5, 23, 59), on: at(5, 0, 0)), at(5, 23, 59))
+        XCTAssertEqual(start(at(5, 23, 45), on: at(8, 0, 0)), at(8, 9, 0), "another day")
+    }
 }
 
 final class CalendarTitleTests: XCTestCase {

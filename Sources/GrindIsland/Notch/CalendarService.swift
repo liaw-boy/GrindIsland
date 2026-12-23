@@ -375,6 +375,17 @@ final class CalendarService: ObservableObject {
         NSWorkspace.shared.open(u)
     }
 
+    /// The add form's first suggestion: today the next half hour, another day 9:00. In today's last half hour that would
+    /// be midnight, which the form (it keeps the day) would save as 00:00 this morning: suggest the current minute then.
+    static func defaultStart(on day: Date, now: Date, calendar: Calendar = .current) -> Date {
+        guard calendar.isDate(day, inSameDayAs: now) else {
+            return calendar.date(bySettingHour: 9, minute: 0, second: 0, of: day) ?? day
+        }
+        let m = calendar.component(.minute, from: now)
+        let next = calendar.date(byAdding: .minute, value: (30 - m % 30) % 30, to: now) ?? now
+        return calendar.isDate(next, inSameDayAs: now) ? next : now
+    }
+
     /// One notice when a meeting starts.
     private func announceStarts() {
         guard AppSettings.shared.meetingAlerts else { return }
@@ -573,11 +584,7 @@ struct CalendarPageView: View {
 
     private func setAdding(_ on: Bool) {
         if on {
-            // Next half hour on the selected day.
-            let now = Date()
-            let base = calendar.isDate(cal.selectedDay, inSameDayAs: now) ? now : (calendar.date(bySettingHour: 9, minute: 0, second: 0, of: cal.selectedDay) ?? now)
-            let m = calendar.component(.minute, from: base)
-            newStart = calendar.date(byAdding: .minute, value: (30 - m % 30) % 30, to: base) ?? base
+            newStart = CalendarService.defaultStart(on: cal.selectedDay, now: Date(), calendar: calendar)
             newTitle = ""
         }
         NotchPanel.acceptKeyboard(on)
