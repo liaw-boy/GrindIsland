@@ -33,4 +33,9 @@ final class FocusClockTests: XCTestCase {
         XCTAssertEqual(FocusClock.format(59.2), "1:00")
         XCTAssertEqual(FocusClock.format(0), "0:00")
     }
+
+    func testDotsCountInSetsOfFour() {
+        var c = FocusClock()
+        XCTAssertEqual([0, 1, 4, 5, 8, 41].map { c.cycles = $0; return c.dots }, [0, 1, 4, 1, 4, 1])
+    }
 }

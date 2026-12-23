@@ -21,6 +21,8 @@ struct FocusClock: Equatable {
     var pausedLeft: TimeInterval?
     var cycles = 0
 
+    /// Lit dots, in sets of four: the app runs for weeks, and one dot per cycle outgrew the page.
+    var dots: Int { cycles == 0 ? 0 : (cycles - 1) % 4 + 1 }
     var isRunning: Bool { endsAt != nil }
     var isActive: Bool { endsAt != nil || pausedLeft != nil }
     var phaseLength: TimeInterval { TimeInterval((phase == .focus ? preset.focus : preset.rest) * 60) }
@@ -139,7 +141,7 @@ struct FocusTimerView: View {
                         .foregroundColor(.white)
                         .contentTransition(.numericText(countsDown: true))
                         .animation(.snappy, value: Int(c.remaining(at: timer.now)))
-                    Text(!c.isActive ? "準備專注" : c.phase == .focus ? (c.isRunning ? "專注中" : "已暫停") : "休息中")
+                    Text(!c.isActive ? "準備專注" : !c.isRunning ? "已暫停" : c.phase == .focus ? "專注中" : "休息中")
                         .font(.system(size: 11, weight: .medium)).foregroundColor(timer.tint)
                 }
             }
@@ -168,8 +170,8 @@ struct FocusTimerView: View {
                     control("stop.fill") { timer.stop() }.disabled(!c.isActive).opacity(c.isActive ? 1 : 0.35)
                 }
                 HStack(spacing: 4) {
-                    ForEach(0..<max(4, c.cycles), id: \.self) { i in
-                        Circle().fill(i < c.cycles ? FocusTimer.focusTint : Color.white.opacity(0.15)).frame(width: 7, height: 7)
+                    ForEach(0..<4, id: \.self) { i in
+                        Circle().fill(i < c.dots ? FocusTimer.focusTint : Color.white.opacity(0.15)).frame(width: 7, height: 7)
                     }
                     Text("已完成 \(c.cycles) 輪").font(.system(size: 11)).foregroundColor(.white.opacity(0.55)).padding(.leading, 4)
                 }
