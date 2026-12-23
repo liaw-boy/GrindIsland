@@ -1,3 +1,4 @@
+import EventKit
 import XCTest
 import SwiftUI
 @testable import GrindIsland
@@ -33,6 +34,13 @@ final class CalendarServiceTests: XCTestCase {
         XCTAssertNil(CalendarService.meetingLink(url: nil, location: nil, notes: "https://evilzoom.us/j/1"), "suffix without a dot")
         XCTAssertNil(CalendarService.meetingLink(url: URL(string: "https://example.com/x"), location: nil, notes: nil), "event URL must be a meeting host too")
         XCTAssertEqual(CalendarService.meetingLink(url: URL(string: "https://us02web.zoom.us/j/1"), location: nil, notes: nil)?.host, "us02web.zoom.us")
+    }
+
+    func testDeclinedOrCancelledMeetingsAreNotAnnounced() {
+        XCTAssertTrue(CalendarService.attending(status: .none, mine: nil), "an event of one's own")
+        XCTAssertTrue(CalendarService.attending(status: .confirmed, mine: .pending))
+        XCTAssertFalse(CalendarService.attending(status: .confirmed, mine: .declined))
+        XCTAssertFalse(CalendarService.attending(status: .canceled, mine: .accepted))
     }
 
     func testNewEventDefaultStartStaysOnTheDay() {

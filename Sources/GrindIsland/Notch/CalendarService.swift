@@ -93,7 +93,7 @@ final class CalendarService: ObservableObject {
     func complete(_ t: Todo) {
         guard remindersAuthorized, let r = store.calendarItem(withIdentifier: t.id) as? EKReminder else { return }
         r.isCompleted = true
-        do { try store.save(r, commit: true) } catch { Self.cannotSave(); return }
+        do { try store.save(r, commit: true) } catch { r.reset(); Self.cannotSave(); return }   // reset: still open in our copy too
         dayTodos.removeAll { $0.id == t.id }
     }
 
@@ -239,11 +239,17 @@ final class CalendarService: ObservableObject {
         let end = Calendar.current.date(byAdding: .hour, value: 18, to: now) ?? now
         let pred = store.predicateForEvents(withStart: now.addingTimeInterval(-Self.graceSeconds), end: end, calendars: nil)
         items = store.events(matching: pred)
-            .filter { !$0.isAllDay && $0.endDate > now }
+            .filter { !$0.isAllDay && $0.endDate > now
+                && Self.attending(status: $0.status, mine: $0.attendees?.first(where: \.isCurrentUser)?.participantStatus) }
             .sorted { $0.startDate < $1.startDate }
             .prefix(12)
             .map(Self.item)
         announceStarts()
+    }
+
+    /// A cancelled meeting, or one the user declined, is not counted down to or announced (the day's list still has it).
+    static func attending(status: EKEventStatus, mine: EKParticipantStatus?) -> Bool {
+        status != .canceled && mine != .declined
     }
 
     /// After midnight a page left on "today" moves to the new today (and its month), instead of staying on yesterday.
