@@ -14,8 +14,8 @@ final class ScreenCaptureTests: XCTestCase {
     }
     override func tearDown() { try? FileManager.default.removeItem(at: dir) }
 
-    private func open(sound: Bool = false) throws -> (ScreenCapture, AVAssetWriter) {
-        let writer = try AVAssetWriter(outputURL: movie, fileType: .mov)
+    private func open(sound: Bool = false, at url: URL? = nil) throws -> (ScreenCapture, AVAssetWriter) {
+        let writer = try AVAssetWriter(outputURL: url ?? movie, fileType: .mov)
         let video = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 64, AVVideoHeightKey: 64])
         video.expectsMediaDataInRealTime = true
@@ -29,7 +29,7 @@ final class ScreenCaptureTests: XCTestCase {
             audio = a
         }
         let c = ScreenCapture()
-        c.begin(writer, video: video, sound: audio)
+        try c.begin(writer, video: video, sound: audio)
         return (c, writer)
     }
 
@@ -67,5 +67,63 @@ final class ScreenCaptureTests: XCTestCase {
         c.stop { status = writer.status; closed.fulfill() }   // …then quitting at once
         wait(for: [closed], timeout: 5)
         XCTAssertEqual(status, .completed, "quitting now would leave a movie that cannot be opened")
+    }
+
+    func testAnInterruptedMovieCanStillBeOpened() async throws {
+        let (c, _) = try open()
+        let from = hostNow - seconds(30)
+        for i in 0..<250 { try write(c, from + CMTime(value: CMTimeValue(i), timescale: 10)); usleep(3_000) }   // 25 s
+        try await Task.sleep(nanoseconds: 500_000_000)
+        // What a crash or a power cut leaves: the file as it is on disk now.
+        let copy = dir.appendingPathComponent("copy.mov")
+        try FileManager.default.copyItem(at: movie, to: copy)
+        let playable = (try? await AVURLAsset(url: copy).load(.isPlayable)) ?? false
+        XCTAssertTrue(playable)
+        if playable {
+            let length = try await AVURLAsset(url: copy).load(.duration).seconds
+            XCTAssertGreaterThan(length, 9)
+        }
+        c.finish()
+    }
+
+    /// A real full disk: a 3 MB one in the temporary folder (not shown in Finder).
+    func testAFullDiskEndsTheRecordingAndKeepsWhatWasWritten() async throws {
+        let image = dir.appendingPathComponent("small.dmg"), disk = dir.appendingPathComponent("disk", isDirectory: true)
+        try FileManager.default.createDirectory(at: disk, withIntermediateDirectories: true)
+        guard hdiutil(["create", "-size", "3m", "-fs", "HFS+", "-volname", "CaptureTest", image.path]),
+              hdiutil(["attach", image.path, "-nobrowse", "-mountpoint", disk.path]) else { throw XCTSkip("no small disk to fill") }
+        defer { _ = hdiutil(["detach", disk.path, "-force"]) }
+        let file = disk.appendingPathComponent("movie.mov")
+        let (c, writer) = try open(at: file)
+        let ended = expectation(description: "ended")
+        var outcome: ScreenCapture.Outcome?
+        c.onEnd { outcome = $0; ended.fulfill() }
+        let from = hostNow - seconds(100)
+        for i in 0..<250 { try write(c, from + CMTime(value: CMTimeValue(i), timescale: 10)); usleep(3_000) }   // 25 s
+        try await Task.sleep(nanoseconds: 300_000_000)
+        // Something else fills the disk.
+        let filler = Darwin.open(disk.appendingPathComponent("filler").path, O_CREAT | O_WRONLY, 0o600)
+        for size in [65_536, 4_096, 512] { let block = [UInt8](repeating: 7, count: size); while Darwin.write(filler, block, size) == size {} }
+        close(filler)
+        for i in 250..<900 where writer.status == .writing { try write(c, from + CMTime(value: CMTimeValue(i), timescale: 10)); usleep(3_000) }
+        XCTAssertEqual(writer.status, .failed, "precondition: the disk is full")
+        try write(c, from + seconds(95))   // the next frame ends the recording, nobody presses stop
+        await fulfillment(of: [ended], timeout: 5)
+        XCTAssertEqual(outcome, .partial)
+        let length = try await AVURLAsset(url: file).load(.duration).seconds
+        XCTAssertGreaterThan(length, 9)
+    }
+
+    func testAFolderThatCannotBeWrittenToIsAnErrorAtTheStart() throws {
+        XCTAssertThrowsError(try open(at: dir.appendingPathComponent("missing/movie.mov")))
+    }
+
+    private func hdiutil(_ arguments: [String]) -> Bool {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
+        p.arguments = arguments + ["-quiet"]
+        guard (try? p.run()) != nil else { return false }
+        p.waitUntilExit()
+        return p.terminationStatus == 0
     }
 }

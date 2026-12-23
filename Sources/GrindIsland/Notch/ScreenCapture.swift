@@ -5,6 +5,8 @@ import ScreenCaptureKit
 /// microphone (macOS 15+), each its own audio track. GrindIsland itself (the island) is left out of the picture and
 /// the sound. All writer work happens on `queue`, where ScreenCaptureKit delivers the samples.
 final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
+    /// How a recording ended: `partial` = writing broke off (disk full, disk unplugged), what came before can be played.
+    enum Outcome { case saved, partial, lost }
     struct Options: Equatable { var systemAudio: Bool; var microphone: Bool }
 
     let queue = DispatchQueue(label: "com.grindisland.capture")
@@ -21,9 +23,10 @@ final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
     private var pausedAt: CMTime?        // queue: host time the pause began; samples from then on are dropped
     private var resumedAt: CMTime?       // queue: samples captured before this (delivered late) are dropped
     private var offset = CMTime.zero     // queue: total paused time, taken off every timestamp so the movie has no gap
-    private var ended: ((Bool) -> Void)? // queue
+    private var ended: ((Outcome) -> Void)? // queue
     private var closed: (() -> Void)?    // queue: called once the file is closed (quitting)
     private var fileClosed = false       // queue: nothing left to wait for when quitting
+    private var broken = false           // queue: writing failed, stopping
     private var stopRequested = false    // queue: stop came while still starting; stop right after the stream starts
 
     /// Whether this macOS can record the microphone along with the screen.
@@ -35,9 +38,9 @@ final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
     }
 
     /// Starts recording; `ready(true)` once frames flow, `ready(false)` if it could not start (most often: no Screen
-    /// Recording permission yet). After a start, `ended(saved)` reports once the file is closed. Both on main.
+    /// Recording permission yet). After a start, `ended(outcome)` reports once the file is closed. Both on main.
     func start(displayID: CGDirectDisplayID, scale: CGFloat, to url: URL, options: Options,
-               ready: @escaping (Bool) -> Void, ended: @escaping (Bool) -> Void) {
+               ready: @escaping (Bool) -> Void, ended: @escaping (Outcome) -> Void) {
         onEnd(ended)
         Task {
             var created = false   // only delete the file this attempt made, never one that was already there
@@ -92,7 +95,7 @@ final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
                 if sound != nil && !tapped { try stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: queue) }
                 if #available(macOS 15.0, *), mic != nil { try stream.addStreamOutput(self, type: .microphone, sampleHandlerQueue: queue) }
 
-                begin(writer, video: video, sound: sound, mic: mic)
+                try begin(writer, video: video, sound: sound, mic: mic)
                 try await stream.startCapture()
                 let stopNow: Bool = queue.sync { self.stream = stream; return self.stopRequested }
                 // Stopped (quitting) while starting: close the empty file now; `ended` reports it, no `ready`.
@@ -113,15 +116,17 @@ final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
         }
     }
 
-    func onEnd(_ ended: @escaping (Bool) -> Void) { queue.sync { self.ended = ended } }
+    func onEnd(_ ended: @escaping (Outcome) -> Void) { queue.sync { self.ended = ended } }
 
     /// Opens the movie: from here on samples are written (apart from `start` so tests need no screen).
-    func begin(_ writer: AVAssetWriter, video: AVAssetWriterInput, sound: AVAssetWriterInput? = nil, mic: AVAssetWriterInput? = nil) {
-        queue.sync {
+    func begin(_ writer: AVAssetWriter, video: AVAssetWriterInput, sound: AVAssetWriterInput? = nil, mic: AVAssetWriterInput? = nil) throws {
+        try queue.sync {
             self.writer = writer; self.video = video; self.sound = sound; self.mic = mic
-            self.sessionStarted = false; self.finishing = false; self.fileClosed = false; self.audioSince = nil; self.videoSince = nil
+            self.sessionStarted = false; self.finishing = false; self.fileClosed = false; self.broken = false; self.audioSince = nil; self.videoSince = nil
             self.pausedAt = nil; self.resumedAt = nil; self.offset = .zero
-            writer.startWriting()
+            // The file is made playable every 10 s, so a full disk, a crash or a power cut costs seconds, not the movie.
+            writer.movieFragmentInterval = CMTime(value: 10, timescale: 1)
+            guard writer.startWriting() else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
         }
     }
 
@@ -133,7 +138,7 @@ final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
             stopRequested = true
             return false
         }
-        if done { closed?(); return }
+        if done { closed?() }
         let (s, t) = takeStreamAndTap()
         guard let s = s else { return }
         t?.stop()
@@ -200,6 +205,7 @@ final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
 
     /// One captured sample (on `queue`).
     func write(_ raw: CMSampleBuffer, _ type: SCStreamOutputType) {
+        if writer?.status == .failed { stopBroken(); return }
         guard raw.isValid, !finishing, let writer = writer, writer.status == .writing else { return }
         if type == .audio { appendSound(raw); return }
         guard let sample = unpaused(raw) else { return }
@@ -236,6 +242,28 @@ final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
         if sessionStarted, let a = sound, a.isReadyForMoreMediaData { a.append(sample) }
     }
 
+    /// The writer failed on the way (on `queue`): end the recording now, not when the user presses stop much later.
+    private func stopBroken() {
+        guard !finishing, !broken else { return }
+        broken = true
+        stopRequested = true   // still starting: stop the stream once it runs
+        DispatchQueue.global().async {   // taking the stream waits for `queue`
+            let (s, t) = self.takeStreamAndTap()
+            t?.stop()
+            s?.stopCapture { _ in }
+            self.finish()
+        }
+    }
+
+    /// Writing failed: keeps what was written if it can be played (only then is the user told so).
+    private static func salvage(_ url: URL, _ report: @escaping (Outcome) -> Void) {
+        Task {
+            let playable = (try? await AVURLAsset(url: url).load(.isPlayable)) ?? false
+            if !playable { try? FileManager.default.removeItem(at: url) }
+            report(playable ? .partial : .lost)
+        }
+    }
+
     /// Closes the file once (stop and an error can both lead here).
     func finish() {
         queue.async {
@@ -243,21 +271,22 @@ final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
             self.finishing = true
             let done = self.ended
             self.ended = nil
-            let report: (Bool) -> Void = { saved in
+            let report: (Outcome) -> Void = { outcome in
                 self.queue.async {
                     self.fileClosed = true
                     self.closed?(); self.closed = nil
-                    DispatchQueue.main.async { done?(saved) }
+                    DispatchQueue.main.async { done?(outcome) }
                 }
             }
-            guard self.sessionStarted, writer.status == .writing else {
+            guard self.sessionStarted else {
                 writer.cancelWriting()
                 try? FileManager.default.removeItem(at: writer.outputURL)
-                report(false)
+                report(.lost)
                 return
             }
+            guard writer.status == .writing else { Self.salvage(writer.outputURL, report); return }
             self.video?.markAsFinished(); self.sound?.markAsFinished(); self.mic?.markAsFinished()
-            writer.finishWriting { report(writer.status == .completed) }
+            writer.finishWriting { if writer.status == .completed { report(.saved) } else { Self.salvage(writer.outputURL, report) } }
         }
     }
 }

@@ -225,6 +225,9 @@
 "螢幕錄影 %@.mov" = "Screen Recording %@.mov";
 "錄影已儲存" = "Recording Saved";
 "錄影未儲存" = "Recording Not Saved";
+"錄影中斷" = "Recording Interrupted";
+"中斷前的部分已儲存（磁碟空間不足？）" = "The part before it broke off is saved (disk full?)";
+"無法寫入截圖資料夾" = "Can't write to the screenshot folder";
 "%lld 張超過 %lld 天沒用的截圖已移到垃圾桶" = "Moved to the Trash: %1$lld (unused for %2$lld days)";
 "在 Finder 中顯示" = "Show in Finder";
 "已截圖" = "Screenshot Taken";

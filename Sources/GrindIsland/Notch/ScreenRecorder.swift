@@ -52,11 +52,15 @@ final class ScreenRecorder: ObservableObject {
                                             microphone: AppSettings.shared.recordMicrophone)
         c.start(displayID: id, scale: screen.backingScaleFactor, to: out, options: options, ready: { [weak self] ok in
             guard let self = self, self.capture === c else { return }
-            guard ok else { self.capture = nil; self.file = nil; Self.cannotRecord(); return }
+            guard ok else {
+                self.capture = nil; self.file = nil
+                Self.cannotRecord(writable: FileManager.default.isWritableFile(atPath: out.deletingLastPathComponent().path))
+                return
+            }
             self.started = Date()
             self.now = Date()
             self.ticker = Timer.commonModeTimer(interval: 1, repeats: true) { [weak self] _ in self?.now = Date() }
-        }, ended: { [weak self] saved in self?.finished(saved: saved) })
+        }, ended: { [weak self] outcome in self?.finished(outcome) })
     }
 
     /// `.screen`: the whole display under the pointer at once. `.pick`: macOS's own crosshair, drag an area or press
@@ -100,15 +104,18 @@ final class ScreenRecorder: ObservableObject {
         _ = closed.wait(timeout: .now() + seconds)
     }
 
-    private func finished(saved: Bool) {
+    private func finished(_ outcome: ScreenCapture.Outcome) {
         ticker?.invalidate(); ticker = nil
         capture = nil
         let wasRecording = started != nil
         started = nil
         paused = false; pausedSince = nil; pausedTotal = 0
-        if saved {
+        if outcome == .saved {
             NoticeCenter.shared.post(IslandNotice(icon: "record.circle", tint: .white, title: String(localized: "錄影已儲存"),
                                                   detail: file?.lastPathComponent ?? "", trailing: "✓"), seconds: 3)
+        } else if outcome == .partial {
+            NoticeCenter.shared.post(IslandNotice(icon: "exclamationmark.triangle.fill", tint: .orange, title: String(localized: "錄影中斷"),
+                                                  detail: String(localized: "中斷前的部分已儲存（磁碟空間不足？）"), trailing: "!"), seconds: 5)
         } else if wasRecording {
             // The writer failed on the way (disk full, display gone): the user must not think it was saved.
             NoticeCenter.shared.post(IslandNotice(icon: "exclamationmark.triangle.fill", tint: .orange, title: String(localized: "錄影未儲存"),
@@ -119,10 +126,11 @@ final class ScreenRecorder: ObservableObject {
         HotKeys.shared.applyTools(AppSettings.shared.toolHotkeys)
     }
 
-    /// Could not start: most likely no Screen Recording permission yet.
-    private static func cannotRecord() {
+    /// Could not start: the folder cannot be written to, else most likely no Screen Recording permission yet.
+    private static func cannotRecord(writable: Bool) {
         NoticeCenter.shared.post(IslandNotice(icon: "exclamationmark.triangle.fill", tint: .orange, title: String(localized: "無法錄影"),
-                                              detail: String(localized: "到「系統設定 › 隱私權與安全性 › 螢幕與系統錄音」允許 GrindIsland"), trailing: "!"), seconds: 5)
+                                              detail: writable ? String(localized: "到「系統設定 › 隱私權與安全性 › 螢幕與系統錄音」允許 GrindIsland")
+                                                                     : String(localized: "無法寫入截圖資料夾"), trailing: "!"), seconds: 5)
     }
 
     /// "螢幕錄影 2026-11-02 21.05.33.mov", like macOS names its own recordings.
