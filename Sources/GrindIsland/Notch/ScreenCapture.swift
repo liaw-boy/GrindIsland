@@ -26,6 +26,8 @@ final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
     private var ended: ((Outcome) -> Void)? // queue
     private var closed: (() -> Void)?    // queue: called once the file is closed (quitting)
     private var fileClosed = false       // queue: nothing left to wait for when quitting
+    private var stoppedAt: CMTime?       // queue: host time stop was asked for (stopping the stream takes a moment)
+    private var lastFrame = CMTime.zero  // queue: time in the movie of the last frame written
     private var broken = false           // queue: writing failed, stopping
     private var stopRequested = false    // queue: stop came while still starting; stop right after the stream starts
 
@@ -122,7 +124,7 @@ final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
     func begin(_ writer: AVAssetWriter, video: AVAssetWriterInput, sound: AVAssetWriterInput? = nil, mic: AVAssetWriterInput? = nil) throws {
         try queue.sync {
             self.writer = writer; self.video = video; self.sound = sound; self.mic = mic
-            self.sessionStarted = false; self.finishing = false; self.fileClosed = false; self.broken = false; self.audioSince = nil; self.videoSince = nil
+            self.sessionStarted = false; self.finishing = false; self.fileClosed = false; self.broken = false; self.stoppedAt = nil; self.audioSince = nil; self.videoSince = nil
             self.pausedAt = nil; self.resumedAt = nil; self.offset = .zero
             // The file is made playable every 10 s, so a full disk, a crash or a power cut costs seconds, not the movie.
             writer.movieFragmentInterval = CMTime(value: 10, timescale: 1)
@@ -136,6 +138,7 @@ final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
             if fileClosed { return true }
             if let closed { self.closed = closed }   // still being written (stopped a moment ago): called when it is closed
             stopRequested = true
+            if stoppedAt == nil { stoppedAt = CMClockGetTime(CMClockGetHostTimeClock()) }
             return false
         }
         if done { closed?() }
@@ -223,7 +226,7 @@ final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
                 writer.startSession(atSourceTime: sample.presentationTimeStamp)
                 sessionStarted = true
             }
-            if let v = video, v.isReadyForMoreMediaData { v.append(sample) }
+            if let v = video, v.isReadyForMoreMediaData, v.append(sample) { lastFrame = sample.presentationTimeStamp }
         default:
             if #available(macOS 15.0, *), type == .microphone, sessionStarted, let m = mic, m.isReadyForMoreMediaData { m.append(sample) }
         }
@@ -285,6 +288,9 @@ final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
                 return
             }
             guard writer.status == .writing else { Self.salvage(writer.outputURL, report); return }
+            // A still screen sends no frames: without an explicit end the movie stops at the last change on screen.
+            let end = (self.pausedAt ?? self.stoppedAt ?? CMClockGetTime(CMClockGetHostTimeClock())) - self.offset
+            writer.endSession(atSourceTime: CMTimeMaximum(end, self.lastFrame))
             self.video?.markAsFinished(); self.sound?.markAsFinished(); self.mic?.markAsFinished()
             writer.finishWriting { if writer.status == .completed { report(.saved) } else { Self.salvage(writer.outputURL, report) } }
         }
