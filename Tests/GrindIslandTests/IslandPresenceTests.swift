@@ -25,6 +25,13 @@ final class IslandPresenceTests: XCTestCase {
         XCTAssertEqual(V.rank(macNotice: false, meeting: false, timerAlone: true), 3)
         XCTAssertEqual(V.rank(macNotice: false, meeting: false, timerAlone: false), 0)
     }
+
+    func testIslandStaysOpenWhileTheFormIsFilledIn() {
+        XCTAssertNil(NotchPanel.collapseDelay(menuOpen: false, typing: true, pointerEntered: true))
+        XCTAssertNil(NotchPanel.collapseDelay(menuOpen: true, typing: false, pointerEntered: true))
+        XCTAssertEqual(NotchPanel.collapseDelay(menuOpen: false, typing: false, pointerEntered: true), 0.35)
+        XCTAssertEqual(NotchPanel.collapseDelay(menuOpen: false, typing: false, pointerEntered: false), 2.5)
+    }
 }
 
 final class ScreenRecorderTests: XCTestCase {

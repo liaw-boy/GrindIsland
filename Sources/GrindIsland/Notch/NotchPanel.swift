@@ -140,8 +140,11 @@ public final class NotchPanel: NSPanel {
     private var outsideSince: Date?
     /// Seconds the pointer may stay outside the expanded island before it collapses: short once the pointer has
     /// been on the island (it collapses as you leave), longer if it never was (opened from the menu, say).
-    private let collapseDelayAfterLeaving: TimeInterval = 0.35
-    private let collapseDelayIfNeverEntered: TimeInterval = 2.5
+    /// nil: stay open whatever the pointer does, because a menu is open or the add-event form is being filled in (its
+    /// text would be lost). Esc, 取消 and a click outside still close it.
+    static func collapseDelay(menuOpen: Bool, typing: Bool, pointerEntered: Bool) -> TimeInterval? {
+        menuOpen || typing ? nil : pointerEntered ? 0.35 : 2.5
+    }
     private var pointerEntered = false
     /// A menu opened from the island (Taildrop targets, a file's context menu) sits outside it: while it is open the
     /// pointer is on the menu, not "gone", so the island stays.
@@ -162,7 +165,10 @@ public final class NotchPanel: NSPanel {
     }
 
     private func checkAutoCollapse() {
-        if menuOpen { outsideSince = nil; return }
+        guard let delay = Self.collapseDelay(menuOpen: menuOpen, typing: acceptsKeyboard, pointerEntered: pointerEntered) else {
+            outsideSince = nil
+            return
+        }
         let screen = geom.screen
         let slack: CGFloat = 4
         let island = CGRect(x: screen.frame.midX - geom.expandedWidth / 2 - slack,
@@ -172,7 +178,6 @@ public final class NotchPanel: NSPanel {
 
         let since = outsideSince ?? Date()
         outsideSince = since
-        let delay = pointerEntered ? collapseDelayAfterLeaving : collapseDelayIfNeverEntered
         if Date().timeIntervalSince(since) >= delay {
             outsideSince = nil
             withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) { geom.isExpanded = false }
