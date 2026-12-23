@@ -99,15 +99,22 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
     private var activeArtist: String = ""
     private var activeDuration = 0   // whole seconds: "Song" and "Song - Live" clean to the same title
     private var syncTimer: Timer?
-    private var syncLink: CADisplayLink?
+    private(set) var syncLink: CADisplayLink?
     private var syncTarget: SyncTarget?
 
     /// Lyrics exactly as fetched; `currentLyrics` is this after optional line splitting.
     private var rawDoc: LyricDoc?
     private var settingsObserver: AnyCancellable?
+    private var activityObserver: AnyCancellable?
 
     private init() {
         startSyncLoop()
+        // The loop only runs while lyrics move: it woke the app 15 times a second all day, without music too. Whatever
+        // else moves the position while it rests (pause, a song's correction) gets one update.
+        activityObserver = $currentLyrics.map { _ in }
+            .merge(with: MusicTracker.shared.$isPlaying.map { _ in }, MusicTracker.shared.$songOffset.map { _ in })
+            .receive(on: DispatchQueue.main)   // @Published sends before the value is set
+            .sink { [weak self] in self?.pauseOrRunSync() }
         // The display link belongs to one screen: rebuild it when screens change (it can stop with an unplugged display).
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil,
                                                queue: .main) { [weak self] _ in self?.startSyncLoop() }
@@ -115,7 +122,7 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
         settingsObserver = AppSettings.shared.objectWillChange
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
-                DispatchQueue.main.async { self?.rebuildLyrics() }
+                DispatchQueue.main.async { self?.rebuildLyrics(); self?.updateSync() }   // the lead may have changed while paused
             }
     }
 
@@ -194,7 +201,13 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
                     self?.updateSync()
                 }
             }
+            self.pauseOrRunSync()
         }
+    }
+
+    private func pauseOrRunSync() {
+        syncLink?.isPaused = currentLyrics == nil || !MusicTracker.shared.isPlaying
+        updateSync()
     }
 
     /// How far through the current interlude the live position is (0 when not in one); read every frame by the dots.
@@ -229,7 +242,8 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
         if expanded.index != currentLineIndex { currentLineIndex = expanded.index }
         // Every frame, so it lives in its own object that only the lyric rows watch: publishing it here redrew the
         // whole island 60 times a second, and clicks on the tab bar got lost between redraws.
-        if NotchGeometry.anyExpanded, expanded.progress != LyricProgress.shared.expanded { LyricProgress.shared.expanded = expanded.progress }
+        // (Paused: set for a closed island too, there is no next frame to do it after opening.)
+        if NotchGeometry.anyExpanded || !MusicTracker.shared.isPlaying, expanded.progress != LyricProgress.shared.expanded { LyricProgress.shared.expanded = expanded.progress }
 
         if let compact = compactLyrics, !compact.lines.isEmpty {
             let c = Self.locate(compact.lines, at: pos)

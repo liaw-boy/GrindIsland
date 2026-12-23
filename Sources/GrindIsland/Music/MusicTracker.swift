@@ -302,6 +302,7 @@ public final class MusicTracker: ObservableObject, @unchecked Sendable {
                 if trackChanged || stateChanged || !r.playing || abs(r.position - expectedPos) > 0.5 {
                     self.anchorTime = now
                     self.anchorPosition = r.position
+                    if !r.playing { LyricService.shared.updateSync() }   // a seek while paused: the sync loop is at rest
                 }
 
                 // No position here (it changes on every poll): read `livePosition()`.
