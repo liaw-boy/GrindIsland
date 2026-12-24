@@ -196,6 +196,10 @@ struct ShelfView: View {
         }
         .onHover { inside in withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) { hovered = inside ? item.id : (hovered == item.id ? nil : hovered) } }
         .onTapGesture(count: 2) { NSWorkspace.shared.open(item.url) }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { NSWorkspace.shared.open(item.url) }
+        .accessibilityAction(named: Text("從暫存移除")) { shelf.remove(item) }
         .onDrag { NSItemProvider(contentsOf: item.url) ?? NSItemProvider() }
         .contextMenu {
             Button("打開") { NSWorkspace.shared.open(item.url) }
@@ -222,7 +226,7 @@ struct ShelfView: View {
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
         .fixedSize()
-        .help("Taildrop（Tailscale）")
+        .named("Taildrop（Tailscale）")
         .onAppear(perform: loadTargets)
     }
 
@@ -252,7 +256,7 @@ struct ShelfView: View {
                             _ action: @escaping () -> Void) -> some View {
         Button(action: action) { buttonFace(icon, image: image, systemPrivate: systemPrivate, small: small) }
             .buttonStyle(.plain)
-            .help(label)
+            .named(label)
     }
 
     /// A white glyph, like the trash button: an SF Symbol, or a template image (Tailscale's dots).

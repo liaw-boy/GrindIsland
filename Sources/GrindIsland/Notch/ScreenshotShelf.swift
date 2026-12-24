@@ -210,6 +210,11 @@ struct ScreenshotView: View {
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { NSWorkspace.shared.open(s.url) }
         .onTapGesture { shelf.copy(s) }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel("截圖 \(s.date.formatted(date: .omitted, time: .shortened))")
+        .accessibilityAction { shelf.copy(s) }
+        .accessibilityAction(named: Text("打開")) { NSWorkspace.shared.open(s.url) }
         .onDrag { NSItemProvider(contentsOf: s.url) ?? NSItemProvider() }
         .contextMenu {
             Button("複製圖片") { shelf.copy(s) }

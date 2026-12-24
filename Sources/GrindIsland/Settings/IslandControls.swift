@@ -11,9 +11,15 @@ enum IslandStyleKit {
     static let spring = Animation.spring(response: 0.3, dampingFraction: 0.75)
 }
 
+extension View {
+    /// The name of an icon-only button: its tooltip, and what VoiceOver says.
+    func named(_ name: LocalizedStringKey) -> some View { help(name).accessibilityLabel(Text(name)) }
+}
+
 /// A pill switch: grey track, green when on, a white knob that springs across.
 struct IslandSwitch: ToggleStyle {
     func makeBody(configuration: Configuration) -> some View {
+        Button { configuration.isOn.toggle() } label: {
         HStack(spacing: 10) {
             configuration.label.frame(maxWidth: .infinity, alignment: .leading)
             ZStack(alignment: configuration.isOn ? .trailing : .leading) {
@@ -24,7 +30,10 @@ struct IslandSwitch: ToggleStyle {
             .animation(IslandStyleKit.spring, value: configuration.isOn)
         }
         .contentShape(Rectangle())
-        .onTapGesture { configuration.isOn.toggle() }
+        }
+        .buttonStyle(.plain)
+        // The system's own switch style inside, or this style would represent itself for ever.
+        .accessibilityRepresentation { Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.switch) }
     }
 }
 
@@ -40,6 +49,7 @@ struct IslandSegmented<T: Hashable>: View {
         HStack(spacing: 2) {
             ForEach(options.indices, id: \.self) { i in
                 let o = options[i], chosen = o.value == selection
+                Button { withAnimation(IslandStyleKit.spring) { selection = o.value } } label: {
                 Text(o.label).font(.system(size: compact ? 10.5 : 12, weight: chosen ? .semibold : .medium))
                     .foregroundColor(chosen ? .black : .white.opacity(0.75))
                     .frame(maxWidth: .infinity).padding(.vertical, compact ? 3 : 5)
@@ -47,7 +57,9 @@ struct IslandSegmented<T: Hashable>: View {
                         if chosen { Capsule().fill(Color.white.opacity(0.92)).matchedGeometryEffect(id: "pill", in: ns) }
                     }
                     .contentShape(Capsule())
-                    .onTapGesture { withAnimation(IslandStyleKit.spring) { selection = o.value } }
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(chosen ? .isSelected : [])
             }
         }
         .padding(2)
@@ -55,8 +67,9 @@ struct IslandSegmented<T: Hashable>: View {
     }
 }
 
-/// A thin track with a cyan fill and a white knob; drag or click anywhere on it.
+/// A thin track with a cyan fill and a white knob; drag or click anywhere on it, or use the arrow keys.
 struct IslandSlider: View {
+    let name: LocalizedStringKey
     @Binding var value: Double
     let range: ClosedRange<Double>
     var step: Double = 0
@@ -94,6 +107,20 @@ struct IslandSlider: View {
             })
         }
         .frame(height: 18)
+        .focusable(interactions: .activate)   // in the Tab order when the system's keyboard navigation is on
+        .onMoveCommand { d in
+            if d == .left || d == .right { value = Self.nudged(value, by: d == .right ? 1 : -1, in: range, step: step) }
+        }
+        .accessibilityRepresentation {
+            Slider(value: Binding(get: { value }, set: { value = Self.nudged($0, by: 0, in: range, step: step) }), in: range) { Text(name) }
+        }
+    }
+
+    /// One arrow key press: a step, or a twentieth of the range when the slider has none.
+    static func nudged(_ v: Double, by n: Double, in range: ClosedRange<Double>, step: Double) -> Double {
+        let s = step > 0 ? step : (range.upperBound - range.lowerBound) / 20
+        let moved = v + n * s
+        return min(max(step > 0 ? (moved / step).rounded() * step : moved, range.lowerBound), range.upperBound)
     }
 
     /// `v` moved to the nearest detent when it is within `within` of one.

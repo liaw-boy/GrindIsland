@@ -219,7 +219,7 @@ struct QuotaPageView: View {
                     }
                     .contentShape(Capsule())
                     .onTapGesture { withAnimation(Self.flip) { mode = value } }
-                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAddTraits(mode == value ? [.isButton, .isSelected] : .isButton)
             }
         }
         .padding(2)

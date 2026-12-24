@@ -99,6 +99,7 @@ struct SettingsView: View {
             }
             .padding(.horizontal, 12).padding(.top, 38).padding(.bottom, 14)
             ForEach(Page.allCases) { p in
+                Button { withAnimation(K.spring) { page = p } } label: {
                 HStack(spacing: 10) {
                     Image(systemName: p.icon).font(.system(size: 12, weight: .semibold))
                         .foregroundColor(page == p ? p.tint : .white.opacity(0.55)).frame(width: 18)
@@ -114,7 +115,9 @@ struct SettingsView: View {
                     }
                 }
                 .contentShape(Rectangle())
-                .onTapGesture { withAnimation(K.spring) { page = p } }
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(page == p ? .isSelected : [])
             }
             Spacer()
             Text(Self.version).font(.system(size: 10)).foregroundColor(.white.opacity(0.3)).padding(12)
@@ -540,7 +543,7 @@ struct SettingsView: View {
     private func slider(_ label: LocalizedStringKey, value: Binding<Double>, range: ClosedRange<Double>, step: Double, text: String) -> some View {
         HStack(spacing: 12) {
             Text(label).frame(width: Self.labelWidth, alignment: .leading)
-            IslandSlider(value: value, range: range, step: step)
+            IslandSlider(name: label, value: value, range: range, step: step)
             Text(text).monospacedDigit().foregroundColor(K.secondary).frame(width: 64, alignment: .trailing)
         }
     }

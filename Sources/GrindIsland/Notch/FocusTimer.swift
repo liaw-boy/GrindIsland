@@ -158,15 +158,16 @@ struct FocusTimerView: View {
                                 .contentShape(Capsule())
                         }
                         .buttonStyle(.plain)
+                        .accessibilityAddTraits(on ? .isSelected : [])
                         .help("專注 \(p.focus) 分鐘・休息 \(p.rest) 分鐘")
                     }
                 }
                 HStack(spacing: 10) {
-                    control(c.isRunning ? "pause.fill" : "play.fill", big: true) {
+                    control(c.isRunning ? "pause.fill" : "play.fill", c.isRunning ? "暫停" : c.pausedLeft != nil ? "繼續" : "開始專注", big: true) {
                         if c.isRunning { timer.pause() } else if c.pausedLeft != nil { timer.resume() } else { timer.start(c.preset) }
                     }
-                    control("forward.end.fill") { timer.skip() }.disabled(!c.isActive).opacity(c.isActive ? 1 : 0.35)
-                    control("stop.fill") { timer.stop() }.disabled(!c.isActive).opacity(c.isActive ? 1 : 0.35)
+                    control("forward.end.fill", c.phase == .focus ? "跳到休息" : "跳過休息") { timer.skip() }.disabled(!c.isActive).opacity(c.isActive ? 1 : 0.35)
+                    control("stop.fill", "結束計時") { timer.stop() }.disabled(!c.isActive).opacity(c.isActive ? 1 : 0.35)
                 }
                 HStack(spacing: 4) {
                     ForEach(0..<4, id: \.self) { i in
@@ -180,7 +181,7 @@ struct FocusTimerView: View {
         .animation(.spring(response: 0.35, dampingFraction: 0.8), value: c)
     }
 
-    private func control(_ icon: String, big: Bool = false, _ action: @escaping () -> Void) -> some View {
+    private func control(_ icon: String, _ name: LocalizedStringKey, big: Bool = false, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
                 .font(.system(size: big ? 15 : 12, weight: .bold))
@@ -191,5 +192,6 @@ struct FocusTimerView: View {
                 .contentTransition(.symbolEffect(.replace))
         }
         .buttonStyle(.plain)
+        .named(name)
     }
 }

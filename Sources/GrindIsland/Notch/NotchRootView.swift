@@ -737,6 +737,7 @@ public struct NotchRootView: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .named("設定")
                 }
                 .padding(.trailing, geom.contentEdge - 5)   // the gear glyph sits 5pt inside its 22pt tap area: align the glyph, not the box
             }
@@ -803,6 +804,8 @@ private struct TabButton: View {
         }
         .buttonStyle(.plain)
         .help(title)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 

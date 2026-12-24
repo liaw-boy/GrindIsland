@@ -151,6 +151,11 @@ struct ClipboardView: View {
         .contentShape(Rectangle())
         .onHover { hovered = $0 ? item.id : (hovered == item.id ? nil : hovered) }
         .onTapGesture { clip.copy(item) }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { clip.copy(item) }
+        .accessibilityAction(named: Text(item.pinned ? "取消釘選" : "釘選")) { clip.togglePin(item) }
+        .accessibilityAction(named: Text("移除")) { clip.remove(item) }
         .onDrag { NSItemProvider(object: item.text as NSString) }
         .help("點一下複製")
     }
@@ -158,6 +163,6 @@ struct ClipboardView: View {
     private func iconButton(_ icon: String, _ label: LocalizedStringKey, _ action: @escaping () -> Void) -> some View {
         Image(systemName: icon).font(.system(size: 10, weight: .semibold)).foregroundColor(.white.opacity(0.8))
             .frame(width: 20, height: 20).background(Circle().fill(Color.white.opacity(0.1))).contentShape(Circle())
-            .onTapGesture(perform: action).help(label)
+            .onTapGesture(perform: action).named(label)
     }
 }

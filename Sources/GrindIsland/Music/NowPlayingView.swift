@@ -89,7 +89,8 @@ struct NowPlayingView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(lyrics.translationIsMachine ? "翻譯（這首沒有現成翻譯，由 macOS 自動翻譯）" : "翻譯")
+        .named(lyrics.translationIsMachine ? "翻譯（這首沒有現成翻譯，由 macOS 自動翻譯）" : "翻譯")
+        .accessibilityAddTraits(settings.showTranslation ? .isSelected : [])
     }
 
     /// This song's lyric timing: the clock opens − / value / +; tapping the value sets it back to 0.
@@ -120,7 +121,7 @@ struct NowPlayingView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("調整這首歌的歌詞時間（只影響這首，會記住）")
+            .named("調整這首歌的歌詞時間（只影響這首，會記住）")
         }
         .background(showOffset ? RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.85)) : nil)
     }
@@ -131,7 +132,7 @@ struct NowPlayingView: View {
                 .frame(width: 20, height: 22).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(help)
+        .named(help)
     }
 
     // MARK: - Player
@@ -159,6 +160,7 @@ struct NowPlayingView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .named(music.isFavorited ? "取消喜愛" : "加入喜愛")
                 }
             }
             .frame(height: 40, alignment: .top)
@@ -170,7 +172,7 @@ struct NowPlayingView: View {
 
             HStack(spacing: 15) {
                 modeButton("shuffle", on: music.shuffle, help: music.shuffle ? "隨機播放：開" : "隨機播放：關") { music.toggleShuffle() }
-                controlButton("backward.fill", size: 16) { music.previousTrack() }
+                controlButton("backward.fill", help: "上一首") { music.previousTrack() }
                 Button(action: { music.togglePlayPause() }) {
                     Image(systemName: music.isPlaying ? "pause.fill" : "play.fill")
                         .font(.system(size: 28))
@@ -179,7 +181,8 @@ struct NowPlayingView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                controlButton("forward.fill", size: 16) { music.nextTrack() }
+                .named(music.isPlaying ? "暫停" : "播放")
+                controlButton("forward.fill", help: "下一首") { music.nextTrack() }
                 modeButton(music.repeatMode == "one" ? "repeat.1" : "repeat", on: music.repeatMode != "off",
                            help: music.repeatMode == "one" ? "單曲循環" : music.repeatMode == "all" ? "全部循環" : "循環播放：關") { music.cycleRepeat() }
             }
@@ -222,6 +225,14 @@ struct NowPlayingView: View {
                 )
             }
             .frame(height: 10)
+            .accessibilityElement()
+            .accessibilityLabel("播放進度")
+            .accessibilityValue("\(position) / \(music.currentTrack.formattedDuration)")
+            .accessibilityAdjustableAction { d in
+                let length = music.currentTrack.duration
+                guard length > 0 else { return }
+                music.seek(to: min(max(music.livePosition() + (d == .increment ? 10 : -10), 0), length))
+            }
 
             HStack {
                 Text(position)
@@ -244,18 +255,19 @@ struct NowPlayingView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(help)
+        .named(help)
     }
 
-    private func controlButton(_ symbol: String, size: CGFloat, action: @escaping () -> Void) -> some View {
+    private func controlButton(_ symbol: String, help: LocalizedStringKey, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: size))
+                .font(.system(size: 16))
                 .foregroundColor(.white)
                 .frame(width: 24, height: 30)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .named(help)
     }
 
     // MARK: - Lyrics

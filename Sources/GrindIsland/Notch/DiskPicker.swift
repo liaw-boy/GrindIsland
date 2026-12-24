@@ -69,7 +69,7 @@ struct DiskPickerView: View {
                     Image(systemName: "chevron.left").font(.system(size: 10, weight: .bold))
                         .frame(width: 22, height: 20).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).foregroundColor(.white.opacity(0.7)).help("返回")
+                .buttonStyle(.plain).foregroundColor(.white.opacity(0.7)).named("返回")
                 Text("退出哪一個？").font(.system(size: 10.5, weight: .semibold)).foregroundColor(.white.opacity(0.75))
                 Spacer(minLength: 4)
                 Button(action: { eject(disks.map(\.url)) }) {

@@ -509,7 +509,7 @@ struct CalendarPageView: View {
                     Image(systemName: "circle").font(.system(size: 14, weight: .medium)).foregroundColor(t.color)
                         .frame(width: 18, height: 18).contentShape(Circle())
                 }
-                .buttonStyle(.plain).help("標示為完成")
+                .buttonStyle(.plain).named("標示為完成")
             }
             VStack(alignment: .leading, spacing: 1) {
                 Text(t.title).font(.system(size: 12, weight: .semibold)).foregroundColor(.white).lineLimit(1)
@@ -619,8 +619,8 @@ struct MiniMonth: View {
             HStack(spacing: 6) {
                 Text(monthTitle).font(.system(size: 12, weight: .bold)).foregroundColor(.red)
                 Spacer()
-                arrow("chevron.left", -1)
-                arrow("chevron.right", 1)
+                arrow("chevron.left", "上個月", -1)
+                arrow("chevron.right", "下個月", 1)
             }
             .padding(.horizontal, 3)
             LazyVGrid(columns: columns, spacing: 0) {
@@ -651,9 +651,11 @@ struct MiniMonth: View {
                 .frame(maxWidth: .infinity).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(date.formatted(date: .complete, time: .omitted))
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    private func arrow(_ icon: String, _ step: Int) -> some View {
+    private func arrow(_ icon: String, _ name: LocalizedStringKey, _ step: Int) -> some View {
         Button {
             withAnimation(.snappy) { cal.shownMonth = calendar.date(byAdding: .month, value: step, to: cal.shownMonth) ?? cal.shownMonth }
         } label: {
@@ -661,6 +663,7 @@ struct MiniMonth: View {
                 .frame(width: 18, height: 16).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .named(name)
     }
 
     private var monthTitle: String {

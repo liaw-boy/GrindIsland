@@ -19,18 +19,18 @@ struct ControlsView: View {
     var body: some View {
         HStack(alignment: .center, spacing: 24) {
             VStack(spacing: picking == nil ? 12 : 0) {
-                level(muted ? "speaker.slash.fill" : "speaker.wave.3.fill", value: $volume) { v in
+                level("音量", muted ? "speaker.slash.fill" : "speaker.wave.3.fill", value: $volume) { v in
                     guard let dev = MediaKeys.Audio.defaultOutput() else { return }
                     if muted { _ = MediaKeys.Audio.setMuted(dev, false); muted = false }
                     _ = MediaKeys.Audio.setVolume(dev, Float(v))
                 }
                 if display != nil {
-                    level("sun.max.fill", value: Binding(get: { display ?? 0 }, set: { display = $0 })) { v in
+                    level("螢幕亮度", "sun.max.fill", value: Binding(get: { display ?? 0 }, set: { display = $0 })) { v in
                         _ = BrightnessMonitor.shared.setDisplay(Float(v))
                     }
                 }
                 if keyboard != nil {
-                    level("light.max", value: Binding(get: { keyboard ?? 0 }, set: { keyboard = $0 })) { v in
+                    level("鍵盤背光", "light.max", value: Binding(get: { keyboard ?? 0 }, set: { keyboard = $0 })) { v in
                         _ = BrightnessMonitor.shared.setKeyboard(Float(v))
                     }
                 }
@@ -103,14 +103,14 @@ struct ControlsView: View {
     }
 
     /// A slider row: icon, track, percentage. `apply` runs as it moves.
-    private func level(_ icon: String, value: Binding<Double>, apply: @escaping (Double) -> Void) -> some View {
+    private func level(_ name: LocalizedStringKey, _ icon: String, value: Binding<Double>, apply: @escaping (Double) -> Void) -> some View {
         HStack(spacing: 10) {
             Image(systemName: icon, variableValue: value.wrappedValue).font(.system(size: 13, weight: .semibold))
-                .foregroundColor(.white.opacity(0.85)).frame(width: 22)
-            IslandSlider(value: Binding(get: { value.wrappedValue }, set: { value.wrappedValue = $0; apply($0) }), range: 0...1,
+                .foregroundColor(.white.opacity(0.85)).frame(width: 22).help(name).accessibilityHidden(true)
+            IslandSlider(name: name, value: Binding(get: { value.wrappedValue }, set: { value.wrappedValue = $0; apply($0) }), range: 0...1,
                          detents: AppSettings.shared.sliderDetents ? [0, 0.25, 0.5, 0.75, 1] : [])
             Text("\(Int((value.wrappedValue * 100).rounded()))").font(.system(size: 11, weight: .semibold)).monospacedDigit()
-                .foregroundColor(.white.opacity(0.6)).frame(width: 28, alignment: .trailing)
+                .foregroundColor(.white.opacity(0.6)).frame(width: 28, alignment: .trailing).accessibilityHidden(true)
         }
         .frame(maxHeight: picking == nil ? nil : .infinity)   // beside the disk list (full height), spread like its rows
     }
