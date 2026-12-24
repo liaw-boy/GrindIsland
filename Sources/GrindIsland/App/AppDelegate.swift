@@ -24,6 +24,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // Drop cached lyrics of songs that were not played for a while.
         LyricCache.shared.purgeExpired(days: LyricCache.retentionDays)
+        TextGrabber.removeLeftovers()
+        LimitedDownload.forgetOldRequests()
 
         // 2. Start Core Background Trackers
         // `--simulate-idle` never starts the music tracker, to check the "nothing playing" state.
@@ -136,7 +138,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         // `--open-at-launch` expands the island without the pointer on it (to check the auto-collapse).
         if LaunchArgs.all.contains("--open-at-launch") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-                withAnimation(.spring(response: 0.46, dampingFraction: 0.68)) { NotchGeometry.shared.isExpanded = true }
+                withAnimation(Motion.open) { NotchGeometry.shared.isExpanded = true }
             }
         }
 
@@ -160,16 +162,35 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Never shown (the app has no menu bar), but ⌘C, ⌘V, ⌘Z… in a text field and ⌘W in the settings window only work
+    /// through a main menu.
+    static func mainMenu() -> NSMenu {
+        let edit = NSMenu(title: "Edit")
+        edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        edit.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
+        edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        let window = NSMenu(title: "Window")
+        window.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        let main = NSMenu()
+        main.addItem(NSMenuItem())   // the first one is always the app's own
+        for menu in [edit, window] { main.setSubmenu(menu, for: main.addItem(withTitle: menu.title, action: nil, keyEquivalent: "")) }
+        return main
+    }
+
     private func setupStatusBarItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         guard let button = statusItem?.button else { return }
+        NSApp.mainMenu = Self.mainMenu()
 
         let config = NSImage.SymbolConfiguration(pointSize: 13, weight: .medium)
         button.image = NSImage(systemSymbolName: "music.note.house.fill", accessibilityDescription: "GrindIsland")?.withSymbolConfiguration(config)
 
         let menu = NSMenu()
         
-        let titleItem = NSMenuItem(title: "GrindIsland 🏝️", action: nil, keyEquivalent: "")
+        let titleItem = NSMenuItem(title: "GrindIsland", action: nil, keyEquivalent: "")
         titleItem.isEnabled = false
         menu.addItem(titleItem)
 
@@ -212,7 +233,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func toggleNotch() {
         DispatchQueue.main.async {
-            withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
+            withAnimation(Motion.open) {
                 NotchGeometry.shared.isExpanded.toggle()
             }
         }
@@ -230,7 +251,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Screen recording turned off in settings: its menu item is greyed out (unless one is running, to stop it).
     @objc public func validateMenuItem(_ item: NSMenuItem) -> Bool {
-        item.action != #selector(toggleRecording) || AppSettings.shared.screenRecording || ScreenRecorder.shared.recording
+        item.action != #selector(toggleRecording) || AppSettings.shared.screenRecording || ScreenRecorder.shared.busy
     }
 
     @objc private func quitApp() {

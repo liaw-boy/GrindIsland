@@ -10,7 +10,8 @@ struct LyricPayload: Codable, Equatable {
 }
 
 /// Lyrics on disk (~/Library/Application Support/GrindIsland/lyrics). File names are a hash of the track
-/// identity, so no external text is ever used as a path component and no title or artist is written to disk.
+/// identity, so no external text is ever used as a path component and this cache writes no title or artist to disk
+/// (`LyricOffsets` does keep them, for songs whose timing was adjusted).
 final class LyricCache {
     static let shared = LyricCache()
 

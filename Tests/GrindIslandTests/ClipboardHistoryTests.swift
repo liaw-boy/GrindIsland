@@ -23,6 +23,15 @@ final class ClipboardHistoryTests: XCTestCase {
         items = H.adding("keep me", to: items, now: now)
         XCTAssertEqual(items.first?.pinned, true, "copying it again keeps the pin")
     }
+
+    func testANewCopyIsKeptWhenEverythingElseIsPinned() {
+        var items = (0..<H.maxItems).map { H.Item(text: "pin \($0)", copied: now, pinned: true) }
+        for text in ["new one", "newer one"] {
+            items = H.adding(text, to: items, now: now)
+            XCTAssertEqual(items.first?.text, text)
+            XCTAssertEqual(items.count, H.maxItems + 1, "one at a time")
+        }
+    }
 }
 
 final class ClipboardPruneTests: XCTestCase {

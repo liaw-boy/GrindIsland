@@ -12,6 +12,7 @@ final class SystemEvents {
     private let pathMonitor = NWPathMonitor()
     private var lastNet: Net?
     private var offlineShown = false
+    private var drops = 0   // tells a drop's own 3 s wait from an earlier one's
     private var screens: [String] = []
     private var lastThermal = ProcessInfo.processInfo.thermalState
 
@@ -39,15 +40,19 @@ final class SystemEvents {
     // MARK: Handlers (the first reading after launch is never announced)
 
     /// A drop must last 3 s before it is shown (Wi-Fi blips, waking from sleep), and "back online" only follows a shown drop.
-    private func netChanged(_ n: Net) {
+    func netChanged(_ n: Net) {
         let old = lastNet
         lastNet = n
-        guard AppSettings.shared.systemNotices, let note = Self.netNotice(from: old, to: n) else { return }
+        guard let note = Self.netNotice(from: old, to: n) else { return }
+        drops += 1
+        let drop = drops
         if n.online {
-            if offlineShown { offlineShown = false; NoticeCenter.shared.post(note, seconds: 2.5) }
+            let shown = offlineShown
+            offlineShown = false   // also with the notices off: a leftover would hide the next drop
+            if shown, AppSettings.shared.systemNotices { NoticeCenter.shared.post(note, seconds: 2.5) }
         } else {
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
-                guard let self = self, self.lastNet?.online == false, !self.offlineShown else { return }
+                guard let self = self, self.drops == drop, AppSettings.shared.systemNotices else { return }
                 self.offlineShown = true
                 NoticeCenter.shared.post(note, seconds: 3)
             }
@@ -75,21 +80,23 @@ final class SystemEvents {
         guard let old = old, old.online != new.online else { return nil }
         if !new.online { return IslandNotice(icon: "wifi.slash", tint: .orange, title: String(localized: "網路"), detail: String(localized: "已中斷連線"), trailing: String(localized: "離線")) }
         let icon = new.kind == "Wi-Fi" ? "wifi" : new.kind == String(localized: "有線網路") ? "cable.connector" : "network"
-        return IslandNotice(icon: icon, tint: .green, title: String(localized: "網路"), detail: String(localized: "已連線（\(new.kind)）"), trailing: "✓")
+        return IslandNotice(icon: icon, tint: .flatGreen, title: String(localized: "網路"), detail: String(localized: "已連線（\(new.kind)）"), trailing: "✓")
     }
 
     static func displayNotice(old: [String], new: [String]) -> IslandNotice? {
-        if let added = new.first(where: { !old.contains($0) }) {
+        // By count first: with two displays of one model macOS renames both ("Name (1)", "Name (2)"), so unplugging one
+        // brings a "new" name.
+        if new.count >= old.count, let added = new.first(where: { !old.contains($0) }) ?? (new.count > old.count ? new.last : nil) {
             return IslandNotice(icon: "display", tint: .white, title: String(localized: "已連接螢幕"), detail: clip(added), trailing: "\(new.count)")
         }
-        if let removed = old.first(where: { !new.contains($0) }) {
+        if new.count < old.count, let removed = old.first(where: { !new.contains($0) }) ?? old.last {
             return IslandNotice(icon: "display", tint: .white, title: String(localized: "已中斷螢幕"), detail: clip(removed), trailing: "\(new.count)")
         }
         return nil
     }
 
     static func lowPowerNotice(_ on: Bool) -> IslandNotice {
-        IslandNotice(icon: "leaf.fill", tint: on ? .yellow : .white, title: String(localized: "低耗電模式"), detail: on ? String(localized: "已開啟") : String(localized: "已關閉"), trailing: on ? String(localized: "開") : String(localized: "關"))
+        IslandNotice(icon: "leaf.fill", tint: on ? .flatYellow : .white, title: String(localized: "低耗電模式"), detail: on ? String(localized: "已開啟") : String(localized: "已關閉"), trailing: on ? String(localized: "開") : String(localized: "關"))
     }
 
     /// Only when it gets worse into "serious" or "critical" (the Mac is slowing itself down).

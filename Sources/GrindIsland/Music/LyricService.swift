@@ -87,27 +87,36 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
     @Published public var isIntro: Bool = false
     /// A long instrumental between two lines (the compact row shows breathing dots instead of the old line).
     @Published public var isInterlude: Bool = false
+    /// How far through it, only while paused (a seek then redraws the dots, which take no frames).
+    @Published public var interludeProgress: CGFloat = 0
     /// The translations are on-device machine translations (the source had none), not human ones.
     @Published public var translationIsMachine: Bool = false
     /// True from the moment a track change starts a lyric search until it finishes (found or not).
     @Published public var isLoading: Bool = false
 
-    private var payloadMemo: [String: LyricPayload] = [:]
+    var payloadMemo: [String: LyricPayload] = [:]
     private var missCache: [String: Date] = [:]
     private var fetchGeneration = 0
     private var activeTitle: String = ""
     private var activeArtist: String = ""
     private var activeDuration = 0   // whole seconds: "Song" and "Song - Live" clean to the same title
     private var syncTimer: Timer?
-    private var syncLink: CADisplayLink?
+    private(set) var syncLink: CADisplayLink?
     private var syncTarget: SyncTarget?
 
     /// Lyrics exactly as fetched; `currentLyrics` is this after optional line splitting.
     private var rawDoc: LyricDoc?
     private var settingsObserver: AnyCancellable?
+    private var activityObserver: AnyCancellable?
 
     private init() {
         startSyncLoop()
+        // The loop only runs while lyrics move: it woke the app 15 times a second all day, without music too. Whatever
+        // else moves the position while it rests (pause, a song's correction) gets one update.
+        activityObserver = $currentLyrics.map { _ in }
+            .merge(with: MusicTracker.shared.$isPlaying.map { _ in }, MusicTracker.shared.$songOffset.map { _ in })
+            .receive(on: DispatchQueue.main)   // @Published sends before the value is set
+            .sink { [weak self] in self?.pauseOrRunSync() }
         // The display link belongs to one screen: rebuild it when screens change (it can stop with an unplugged display).
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil,
                                                queue: .main) { [weak self] _ in self?.startSyncLoop() }
@@ -115,7 +124,7 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
         settingsObserver = AppSettings.shared.objectWillChange
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
-                DispatchQueue.main.async { self?.rebuildLyrics() }
+                DispatchQueue.main.async { self?.rebuildLyrics(); self?.updateSync() }   // the lead may have changed while paused
             }
     }
 
@@ -194,7 +203,13 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
                     self?.updateSync()
                 }
             }
+            self.pauseOrRunSync()
         }
+    }
+
+    private func pauseOrRunSync() {
+        syncLink?.isPaused = currentLyrics == nil || !MusicTracker.shared.isPlaying
+        updateSync()
     }
 
     /// How far through the current interlude the live position is (0 when not in one); read every frame by the dots.
@@ -229,13 +244,20 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
         if expanded.index != currentLineIndex { currentLineIndex = expanded.index }
         // Every frame, so it lives in its own object that only the lyric rows watch: publishing it here redrew the
         // whole island 60 times a second, and clicks on the tab bar got lost between redraws.
-        if NotchGeometry.anyExpanded, expanded.progress != LyricProgress.shared.expanded { LyricProgress.shared.expanded = expanded.progress }
+        // (Paused: set for a closed island too, there is no next frame to do it after opening.)
+        if NotchGeometry.anyExpanded || !MusicTracker.shared.isPlaying, expanded.progress != LyricProgress.shared.expanded { LyricProgress.shared.expanded = expanded.progress }
 
         if let compact = compactLyrics, !compact.lines.isEmpty {
             let c = Self.locate(compact.lines, at: pos)
             if c.index != compactLineIndex { compactLineIndex = c.index }
+            // Only while paused: publishing it redraws the whole island (see `expanded` above).
+            if !MusicTracker.shared.isPlaying, c.progress != compactLineProgress { compactLineProgress = c.progress }
             let interlude = pos >= compact.lines[0].startTime && compact.lines[c.index].isInterlude(at: pos)
             if interlude != isInterlude { isInterlude = interlude }
+            if interlude, !MusicTracker.shared.isPlaying {
+                let p = liveInterludeProgress()
+                if p != interludeProgress { interludeProgress = p }
+            }
         }
 
         let intro = pos < doc.lines[0].startTime
@@ -317,6 +339,9 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
                     if let payload = payload {
                         self.payloadMemo[cacheKey] = payload
                         LyricCache.shared.store(key: cacheKey, payload: payload)
+                    } else if let known = self.payloadMemo[cacheKey] {
+                        show(known)   // "重新抓取" while offline, or nothing better found: keep the lyrics we had
+                        return
                     } else {
                         self.missCache[cacheKey] = Date()
                         // A miss can be a dropped connection (just woke up, a source timed out): one retry in 20 s.
@@ -328,8 +353,8 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
                             }
                         }
                     }
+                    show(payload)
                 }
-                show(payload)
             }
         }
     }
@@ -359,14 +384,19 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
     private func runChain(_ sources: [LyricSource], completion: @escaping (LyricPayload?) -> Void) {
         guard let first = sources.first else { completion(nil); return }
         first { [weak self] payload in
-            if let payload = payload,
-               let self = self,
-               !Self.parseLRC(lrc: payload.lrc, translationLrc: payload.translation).lines.isEmpty {
+            if let payload = payload.flatMap(Self.usable) {
                 completion(payload)
             } else {
                 self?.runChain(Array(sources.dropFirst()), completion: completion)
             }
         }
+    }
+
+    /// What is worth showing and keeping: nil without a single lyric line, and without a translation of absurd size.
+    static func usable(_ payload: LyricPayload) -> LyricPayload? {
+        guard !parseLRC(lrc: payload.lrc, translationLrc: nil).lines.isEmpty else { return nil }
+        let small = (payload.translation?.utf8.count ?? 0) <= maxLRCBytes
+        return LyricPayload(lrc: payload.lrc, translation: small ? payload.translation : nil)
     }
 
     private static func jsonRequest(_ url: URL, post form: [String: String]? = nil) -> URLRequest {
@@ -406,7 +436,7 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
         // POST is not rate limited the way the old GET search endpoint is.
         let form = ["s": query, "type": "1", "offset": "0", "limit": "6"]
 
-        URLSession.shared.dataTask(with: Self.jsonRequest(searchURL, post: form)) { data, _, _ in
+        LimitedDownload.start(Self.jsonRequest(searchURL, post: form), limit: Self.maxAnswerBytes) { data, _ in
             guard let data = data,
                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let result = json["result"] as? [String: Any],
@@ -417,7 +447,7 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
                 return
             }
 
-            URLSession.shared.dataTask(with: Self.jsonRequest(lyricURL)) { lrcData, _, _ in
+            LimitedDownload.start(Self.jsonRequest(lyricURL), limit: Self.maxAnswerBytes) { lrcData, _ in
                 guard let lrcData = lrcData,
                       let lrcJson = try? JSONSerialization.jsonObject(with: lrcData) as? [String: Any],
                       let lrcObj = lrcJson["lrc"] as? [String: Any],
@@ -427,8 +457,8 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
                 }
                 let transText = (lrcJson["tlyric"] as? [String: Any])?["lyric"] as? String
                 completion(LyricPayload(lrc: lrcText, translation: transText))
-            }.resume()
-        }.resume()
+            }
+        }
     }
 
     private func fetchLRCLIB(title: String, artist: String, duration: Double, requireCJK: Bool, completion: @escaping (LyricPayload?) -> Void) {
@@ -443,7 +473,7 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
         var request = URLRequest(url: url, timeoutInterval: 12)
         request.setValue("GrindIsland/1.0", forHTTPHeaderField: "User-Agent")
 
-        URLSession.shared.dataTask(with: request) { [weak self] data, _, _ in
+        LimitedDownload.start(request, limit: Self.maxAnswerBytes) { [weak self] data, _ in
             guard let self = self,
                   let data = data,
                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -454,7 +484,7 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
             // Reject an English translation for an Asian song.
             if requireCJK && !self.hasCJK(synced) { completion(nil); return }
             completion(LyricPayload(lrc: synced, translation: nil))
-        }.resume()
+        }
     }
 
     /// Fuzzy search: finds the entry whose length matches the track even when the title is written differently
@@ -467,7 +497,7 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
         var request = URLRequest(url: url, timeoutInterval: 12)
         request.setValue("GrindIsland/1.0", forHTTPHeaderField: "User-Agent")
 
-        URLSession.shared.dataTask(with: request) { [weak self] data, _, _ in
+        LimitedDownload.start(request, limit: Self.maxAnswerBytes) { [weak self] data, _ in
             guard let self = self,
                   let data = data,
                   let list = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
@@ -485,22 +515,26 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
                 return
             }
             completion(nil)
-        }.resume()
+        }
     }
+
+    /// ASCII digits only: `\d` would also take full-width ones, which Double() cannot read (lyrics come from the network).
+    private static let timeTag = #/\[([0-9]{1,3}):([0-9]{1,2})(?:[.:]([0-9]{1,3}))?\]/#   // once: building it is slow
 
     /// The leading time tags of one LRC line and its text: `[00:12.00][01:30.00]副歌` → ([12, 90], "副歌").
     /// Accepts `[mm:ss]`, `[mm:ss.x]`, `[mm:ss.xx]`, `[mm:ss.xxx]` (also `:` before the fraction); nil without a tag.
     static func timeTags(_ line: String) -> (times: [Double], text: String)? {
-        var rest = Substring(line)
+        var rest = line.drop { $0 == "\u{FEFF}" }   // a file's byte order mark is not text: it cost the first line
         var times: [Double] = []
-        // ASCII digits only: `\d` would also take full-width ones, which Double() cannot read (lyrics come from the network).
-        while let m = rest.prefixMatch(of: #/\[([0-9]{1,3}):([0-9]{1,2})(?:[.:]([0-9]{1,3}))?\]/#),
+        while rest.first == "[",   // blank and other lines without the cost of the expression
+              let m = rest.prefixMatch(of: timeTag),
               let min = Double(m.1), let sec = Double(m.2) {
             let frac = m.3.flatMap { f in Double(f).map { $0 / pow(10, Double(f.count)) } } ?? 0
             times.append(min * 60 + sec + frac)
             rest = rest[m.range.upperBound...]
         }
-        return times.isEmpty ? nil : (times, rest.trimmingCharacters(in: .whitespacesAndNewlines))   // also a CRLF file's \r
+        // Cut by scalars: one character can carry any number of combining marks. Trimming also takes a CRLF file's \r.
+        return times.isEmpty ? nil : (times, String(rest.unicodeScalars.prefix(maxLineScalars)).trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     private static func isLyricText(_ text: String) -> Bool {
@@ -510,14 +544,34 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
     /// Real lyric files are a few KB and a few hundred lines; anything far bigger is broken or hostile
     /// (the translation match below compares every line with every translation).
     static let maxLRCBytes = 200_000, maxLRCLines = 2_000
+    /// Lines looked at, also blank and useless ones.
+    static let maxFileLines = 4_000
+    /// Text kept of one line: it is checked and laid out whole on the main thread.
+    static let maxLineScalars = 500
+    /// One answer of a lyric service: a search lists about 20 songs with their whole lyrics.
+    static let maxAnswerBytes = 4_000_000
+
+    /// `[offset:+500]` in a file's head, in seconds: all its lines come that much earlier. nil when it has none.
+    private static func offset(_ lines: [String]) -> Double? {
+        let tag = #/^\uFEFF?\[offset:\s*([+-]?[0-9]{1,5})\s*\]/#.ignoresCase()
+        return lines.prefix(40).lazy.compactMap { $0.firstMatch(of: tag).flatMap { Double($0.1) } }
+            .first.map { $0 / 1000 }
+    }
+
+    private static func fileLines(_ text: String) -> [String] {
+        text.utf8.split(separator: UInt8(ascii: "\n"), maxSplits: maxFileLines, omittingEmptySubsequences: false)
+            .prefix(maxFileLines).map { String(Substring($0)) }
+    }
 
     static func parseLRC(lrc: String, translationLrc: String?) -> LyricDoc {
         guard lrc.utf8.count <= maxLRCBytes else { return LyricDoc(lines: []) }
         let translationLrc = (translationLrc?.utf8.count ?? 0) <= maxLRCBytes ? translationLrc : nil
+        let lines = fileLines(lrc), translated = fileLines(translationLrc ?? "")
+        let early = offset(lines) ?? 0, translationEarly = offset(translated) ?? early   // the times are the same ones
         var rawLines: [(time: Double, text: String)] = []
-        for line in lrc.components(separatedBy: "\n") where rawLines.count < maxLRCLines {
+        for line in lines where rawLines.count < maxLRCLines {
             guard let (times, text) = timeTags(line), isLyricText(text) else { continue }
-            rawLines += times.prefix(maxLRCLines - rawLines.count).map { ($0, text) }
+            rawLines += times.prefix(maxLRCLines - rawLines.count).map { ($0 - early, text) }
         }
         // Files are not always in time order (and repeated choruses list several times on one line).
         rawLines.sort { $0.time < $1.time }
@@ -525,9 +579,20 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
         // Translation map: [timeSecs -> transText]. NetEase puts its notice in the translation too
         // ("(翻译水平有限 授权网易云音乐使用)"), so the same filters apply.
         var transMap: [Double: String] = [:]
-        for line in (translationLrc ?? "").components(separatedBy: "\n") where transMap.count < maxLRCLines {
+        for line in translated where transMap.count < maxLRCLines {
             guard let (times, text) = timeTags(line), isLyricText(text) else { continue }
-            for t in times.prefix(maxLRCLines - transMap.count) { transMap[t] = text }
+            for t in times.prefix(maxLRCLines - transMap.count) { transMap[t - translationEarly] = text }
+        }
+
+        // Bilingual files (many on LRCLIB) give the translation as a second line with the same time. Kept as two lines,
+        // the original would last 0 s and only the translation would ever show.
+        if transMap.isEmpty {
+            var originals: [(time: Double, text: String)] = [], pairs: [Double: String] = [:]
+            for l in rawLines {
+                if originals.last?.time == l.time { pairs[l.time] = l.text } else { originals.append(l) }
+            }
+            // Only when it is the file's pattern: a few shared times are two voices, not translations.
+            if pairs.count * 2 >= originals.count { rawLines = originals; transMap = pairs }
         }
 
         // Build LyricLine array with endTimes
@@ -552,9 +617,11 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
         return LyricDoc(lines: finalLines)
     }
 
+    private static let placeholderScalars = CharacterSet.punctuationCharacters.union(.whitespaces).union(.symbols)
+
     /// A line with no words, only a dash or dots ("-", "—", "…"): a slot some files keep for a notice.
     static func isPlaceholder(_ text: String) -> Bool {
-        text.unicodeScalars.allSatisfy { CharacterSet.punctuationCharacters.union(.whitespaces).union(.symbols).contains($0) }
+        text.unicodeScalars.allSatisfy(placeholderScalars.contains)
             && !text.contains("♪")   // a music note marks a pause on purpose
     }
 

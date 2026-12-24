@@ -167,11 +167,11 @@ struct SystemPageView: View {
     @ObservedObject private var mon = SystemMonitor.shared
     @ObservedObject private var battery = BatteryStatus.shared
 
-    private static let cpuTint = Color(red: 0.38, green: 0.78, blue: 1)
-    private static let gpuTint = Color(red: 1, green: 0.5, blue: 0.62)
-    private static let memTint = Color(red: 0.72, green: 0.56, blue: 1)
-    private static let diskTint = Color(red: 1, green: 0.72, blue: 0.32)
-    private static let netTint = Color(red: 0.42, green: 0.9, blue: 0.62)
+    private static let cpuTint = Color.flatBlue
+    private static let gpuTint = Color.flatRose
+    private static let memTint = Color.flatViolet
+    private static let diskTint = Color.flatAmber
+    private static let netTint = Color.flatGreen
 
     @ObservedObject private var settings = AppSettings.shared
     @State private var watching = false
@@ -207,7 +207,7 @@ struct SystemPageView: View {
                     Image(systemName: "leaf.fill").font(.system(size: 11, weight: .semibold))
                     Text("省電模式").font(.system(size: 13, weight: .semibold))
                 }
-                .foregroundColor(.green)
+                .foregroundColor(.flatGreen)
                 Text("使用電池中，暫停 CPU、記憶體與網路監控。接上電源後自動顯示。")
                     .font(.system(size: 11)).foregroundColor(.white.opacity(0.55))
                     .fixedSize(horizontal: false, vertical: true)
@@ -303,14 +303,14 @@ struct SystemPageView: View {
             // One line whatever the number: a long one shrinks instead of wrapping and stretching the card.
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text(value).font(.system(size: 20, weight: .semibold, design: .rounded)).monospacedDigit()
-                    .foregroundColor(.white).contentTransition(.numericText()).animation(.snappy, value: value)
+                    .foregroundColor(.white).contentTransition(.numericText()).animation(Motion.standard, value: value)
                     .lineLimit(1).layoutPriority(1)
-                Text(unit).font(.system(size: 9.5, weight: .medium)).foregroundColor(.white.opacity(0.5)).lineLimit(1)
+                Text(unit).font(.system(size: 9.5, weight: .medium)).foregroundColor(.white.opacity(0.55)).lineLimit(1)
             }
             .lineLimit(1).minimumScaleFactor(0.55)
             .frame(height: 24, alignment: .leading)
             graph().frame(height: 26).padding(.top, 2)
-            Text(caption).font(.system(size: 9.5)).monospacedDigit().foregroundColor(.white.opacity(0.45)).lineLimit(1)
+            Text(caption).font(.system(size: 9.5)).monospacedDigit().foregroundColor(.white.opacity(0.55)).lineLimit(1)
         }
         .padding(.horizontal, 9).padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -321,10 +321,10 @@ struct SystemPageView: View {
     private func chart(_ values: [Double], max top: Double, tint: Color) -> some View {
         let v = values.map { $0 / top }
         return ZStack {
-            Sparkline(values: v, closed: true).fill(LinearGradient(colors: [tint.opacity(0.35), tint.opacity(0.02)], startPoint: .top, endPoint: .bottom))
+            Sparkline(values: v, closed: true).fill(tint.opacity(0.18))
             Sparkline(values: v).stroke(tint, style: StrokeStyle(lineWidth: 1.3, lineJoin: .round))
         }
-        .animation(.easeInOut(duration: 0.4), value: values)
+        .animation(Motion.standard, value: values)
     }
 
     private func bar(_ value: Double, tint: Color) -> some View {
@@ -333,13 +333,13 @@ struct SystemPageView: View {
             GeometryReader { g in
                 ZStack(alignment: .leading) {
                     Capsule().fill(Color.white.opacity(0.1))
-                    Capsule().fill(tint.gradient).frame(width: g.size.width * min(max(value, 0.02), 1))
+                    Capsule().fill(tint).frame(width: g.size.width * min(max(value, 0.02), 1))
                 }
             }
             .frame(height: 6)
             Spacer(minLength: 0)
         }
-        .animation(.spring(response: 0.5, dampingFraction: 0.8), value: value)
+        .animation(Motion.standard, value: value)
     }
 }
 

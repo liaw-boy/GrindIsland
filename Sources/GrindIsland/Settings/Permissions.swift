@@ -21,9 +21,9 @@ enum Permissions {
         }
         var color: Color {
             switch self {
-            case .allowed: return IslandStyleKit.on
-            case .denied: return .orange
-            case .notAsked, .notYetAllowed, .appNotRunning: return .white.opacity(0.5)
+            case .allowed: return .flatGreen
+            case .denied: return .flatAmber
+            case .notAsked, .notYetAllowed, .appNotRunning: return IslandStyleKit.secondary
             }
         }
     }
@@ -103,7 +103,7 @@ struct PermissionsPage: View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(spacing: 0) {
                 ForEach(Array(Permissions.items.filter { $0.applies() }.enumerated()), id: \.element.id) { i, p in
-                    if i > 0 { Rectangle().fill(Color.white.opacity(0.07)).frame(height: 1).padding(.leading, 52) }
+                    if i > 0 { Rectangle().fill(IslandStyleKit.cardLine).frame(height: 1).padding(.leading, 52) }
                     row(p)
                 }
             }
@@ -111,7 +111,7 @@ struct PermissionsPage: View {
             .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(IslandStyleKit.card))
             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(IslandStyleKit.cardLine, lineWidth: 0.5))
             Text("在系統設定允許之後，這裡幾秒內會自動更新。權限都在「系統設定 › 隱私權與安全性」，可以隨時收回；收回後用到它的功能會停下來，其他功能照常。")
-                .font(.system(size: 11)).foregroundColor(.white.opacity(0.4)).fixedSize(horizontal: false, vertical: true)
+                .font(.system(size: 11)).foregroundColor(IslandStyleKit.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .onAppear { refresh(); timer?.invalidate(); timer = Timer.commonModeTimer(interval: 2, repeats: true) { _ in refresh() } }
         .onDisappear { timer?.invalidate(); timer = nil }
@@ -124,9 +124,9 @@ struct PermissionsPage: View {
     private func row(_ p: Permissions.Item) -> some View {
         let state = states[p.id] ?? .notAsked
         return HStack(alignment: .top, spacing: 12) {
-            Image(systemName: p.icon).font(.system(size: 15, weight: .semibold)).foregroundColor(.white)
+            Image(systemName: p.icon).font(.system(size: 15, weight: .semibold)).foregroundColor(.primary)
                 .frame(width: 34, height: 34)
-                .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.white.opacity(0.12)))
+                .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.primary.opacity(0.1)))
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(p.title).font(.system(size: 13.5, weight: .semibold))

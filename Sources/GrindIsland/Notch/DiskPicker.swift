@@ -69,13 +69,13 @@ struct DiskPickerView: View {
                     Image(systemName: "chevron.left").font(.system(size: 10, weight: .bold))
                         .frame(width: 22, height: 20).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).foregroundColor(.white.opacity(0.7)).help("返回")
+                .buttonStyle(.plain).foregroundColor(.white.opacity(0.7)).named("返回")
                 Text("退出哪一個？").font(.system(size: 10.5, weight: .semibold)).foregroundColor(.white.opacity(0.75))
                 Spacer(minLength: 4)
                 Button(action: { eject(disks.map(\.url)) }) {
-                    Text("全部退出").font(.system(size: 10, weight: .semibold)).foregroundColor(.cyan)
+                    Text("全部退出").font(.system(size: 10, weight: .semibold)).foregroundColor(.flatBlue)
                         .padding(.horizontal, 8).frame(height: 20)
-                        .background(Capsule().fill(Color.cyan.opacity(0.16)))
+                        .background(Capsule().fill(Color.flatBlue.opacity(0.16)))
                         .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
@@ -92,11 +92,11 @@ struct DiskPickerView: View {
     private func row(_ d: EjectableDisk) -> some View {
         Button(action: { eject([d.url]) }) {
             HStack(spacing: 8) {
-                Image(systemName: d.icon).font(.system(size: 13.5, weight: .semibold)).foregroundColor(.cyan).frame(width: 20)
+                Image(systemName: d.icon).font(.system(size: 13.5, weight: .semibold)).foregroundColor(.flatBlue).frame(width: 20)
                 Text(d.name).font(.system(size: 12, weight: .semibold)).foregroundColor(.white).lineLimit(1).truncationMode(.middle)
                 if let b = d.bytes {
                     Text(ByteCountFormatter.string(fromByteCount: b, countStyle: .file))
-                        .font(.system(size: 10.5)).monospacedDigit().foregroundColor(.white.opacity(0.45)).lineLimit(1)
+                        .font(.system(size: 10.5)).monospacedDigit().foregroundColor(.white.opacity(0.55)).lineLimit(1)
                 }
                 Spacer(minLength: 4)
                 Image(systemName: "eject.fill").font(.system(size: 11, weight: .bold)).foregroundColor(.white.opacity(0.8))

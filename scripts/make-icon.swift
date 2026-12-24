@@ -3,67 +3,45 @@
 import AppKit
 import SwiftUI
 
+/// A black cat on a plain marigold tile: flat colours, no glow, gradient or shadow.
 struct Icon: View {
-    /// The 16–64 px artwork: drawn for its size (bigger cat, thicker ears, solid eyes, no glow or shadow), not the
-    /// large icon shrunk, so it stays crisp in Finder lists and the settings sidebar.
+    /// The 16–64 px artwork: drawn for its size (bigger tile, cat and eyes, on whole pixels), not the large icon shrunk,
+    /// so it stays crisp in Finder lists and the settings sidebar.
     var small = false
-    private let shape = RoundedRectangle(cornerRadius: 186, style: .continuous)
 
     var body: some View {
         ZStack {
-            // macOS icon grid: an 824pt rounded square centred on the 1024 canvas.
-            shape
-                .fill(LinearGradient(colors: [Color(red: 0.45, green: 0.36, blue: 1.0), Color(red: 0.98, green: 0.42, blue: 0.62)],
-                                     startPoint: .topLeading, endPoint: .bottomTrailing))
-                .overlay(shape.fill(LinearGradient(colors: [.white.opacity(small ? 0 : 0.22), .clear], startPoint: .top, endPoint: .center)))
-                // Small sizes: an 896 tile, so its edges land on whole pixels at 16 and 32 px (1 and 2 px margins).
+            // macOS icon grid: an 824pt rounded square centred on the 1024 canvas. Small sizes: 896, so its edges land on
+            // whole pixels at 16 and 32 px (1 and 2 px margins).
+            RoundedRectangle(cornerRadius: small ? 202 : 186, style: .continuous)
+                .fill(Color(red: 0xE9 / 255.0, green: 0xA9 / 255.0, blue: 0x3A / 255.0))
                 .frame(width: small ? 896 : 824, height: small ? 896 : 824)
-                .shadow(color: .black.opacity(small ? 0 : 0.35), radius: 22, y: 12)
-            if small { smallCat.offset(y: 48) } else { catIsland.offset(y: 40) }
+            CatHead().fill(Color(white: 0x16 / 255.0)).scaleEffect(small ? 1.25 : 1).offset(y: small ? 16 : 0)
+            ForEach([-1.0, 1.0], id: \.self) { side in
+                Capsule().fill(Color(red: 1, green: 0xF6 / 255.0, blue: 0xE0 / 255.0))
+                    .frame(width: small ? 128 : 70, height: small ? 192 : 124)   // small: 2 × 3 px at 16 px
+                    .offset(x: side * (small ? 128 : 109), y: small ? 32 : 28)
+            }
         }
         .frame(width: 1024, height: 1024)
     }
-
-    /// Small sizes: the same cat, larger in the tile, with heavier features and flat colours (glows turn to mush).
-    private var smallCat: some View {
-        ZStack {
-            Ear().fill(Color.black).frame(width: 300, height: 280).rotationEffect(.degrees(-10)).offset(x: -250, y: -195)
-            Ear().fill(Color.black).frame(width: 300, height: 280).rotationEffect(.degrees(10)).offset(x: 250, y: -195)
-            Capsule().fill(Color.black).frame(width: 768, height: 416)
-            HStack(spacing: 150) {
-                Capsule().fill(Color(red: 0.55, green: 0.92, blue: 1)).frame(width: 128, height: 192)   // 2 × 3 px at 16 px
-                Capsule().fill(Color(red: 0.55, green: 0.92, blue: 1)).frame(width: 128, height: 192)
-            }
-            .offset(y: 6)
-        }
-    }
-
-    /// The island as a black cat: a capsule with two ears and two glowing eyes. Bold enough to read at 16 px.
-    private var catIsland: some View {
-        let eye = LinearGradient(colors: [.white, Color(red: 0.45, green: 0.88, blue: 1)], startPoint: .top, endPoint: .bottom)
-        return ZStack {
-            Ear().fill(Color.black).frame(width: 210, height: 200).rotationEffect(.degrees(-12)).offset(x: -215, y: -150)
-            Ear().fill(Color.black).frame(width: 210, height: 200).rotationEffect(.degrees(12)).offset(x: 215, y: -150)
-            Capsule().fill(Color.black).frame(width: 660, height: 330)
-            HStack(spacing: 150) {
-                Capsule().fill(eye).frame(width: 78, height: 128)
-                Capsule().fill(eye).frame(width: 78, height: 128)
-            }
-            .shadow(color: Color(red: 0.45, green: 0.88, blue: 1).opacity(0.9), radius: 26)
-            .offset(y: 4)
-        }
-        .shadow(color: .black.opacity(0.35), radius: 30, y: 16)
-    }
 }
 
-struct Ear: Shape {
-    func path(in r: CGRect) -> Path {
-        var p = Path()
-        p.move(to: CGPoint(x: r.minX, y: r.maxY))
-        p.addQuadCurve(to: CGPoint(x: r.midX, y: r.minY), control: CGPoint(x: r.minX + r.width * 0.15, y: r.minY + r.height * 0.2))
-        p.addQuadCurve(to: CGPoint(x: r.maxX, y: r.maxY), control: CGPoint(x: r.maxX - r.width * 0.15, y: r.minY + r.height * 0.2))
-        p.closeSubpath()
-        return p
+/// The island as a cat's head, on the 1024 canvas.
+struct CatHead: Shape {
+    func path(in _: CGRect) -> Path {
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x, y: y) }
+        var c = Path()
+        c.move(to: p(262, 470))
+        c.addLine(to: p(300, 300)); c.addQuadCurve(to: p(340, 290), control: p(312, 268))
+        c.addLine(to: p(432, 372)); c.addLine(to: p(592, 372))
+        c.addLine(to: p(684, 290)); c.addQuadCurve(to: p(724, 300), control: p(712, 268))
+        c.addLine(to: p(762, 470)); c.addQuadCurve(to: p(800, 570), control: p(800, 520))
+        c.addQuadCurve(to: p(640, 720), control: p(800, 720))
+        c.addLine(to: p(384, 720)); c.addQuadCurve(to: p(224, 570), control: p(224, 720))
+        c.addQuadCurve(to: p(262, 470), control: p(224, 520))
+        c.closeSubpath()
+        return c
     }
 }
 

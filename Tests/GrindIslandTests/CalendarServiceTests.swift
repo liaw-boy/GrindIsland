@@ -1,3 +1,4 @@
+import EventKit
 import XCTest
 import SwiftUI
 @testable import GrindIsland
@@ -33,6 +34,44 @@ final class CalendarServiceTests: XCTestCase {
         XCTAssertNil(CalendarService.meetingLink(url: nil, location: nil, notes: "https://evilzoom.us/j/1"), "suffix without a dot")
         XCTAssertNil(CalendarService.meetingLink(url: URL(string: "https://example.com/x"), location: nil, notes: nil), "event URL must be a meeting host too")
         XCTAssertEqual(CalendarService.meetingLink(url: URL(string: "https://us02web.zoom.us/j/1"), location: nil, notes: nil)?.host, "us02web.zoom.us")
+    }
+
+    func testDeclinedOrCancelledMeetingsAreNotAnnounced() {
+        XCTAssertTrue(CalendarService.attending(status: .none, mine: nil), "an event of one's own")
+        XCTAssertTrue(CalendarService.attending(status: .confirmed, mine: .pending))
+        XCTAssertFalse(CalendarService.attending(status: .confirmed, mine: .declined))
+        XCTAssertFalse(CalendarService.attending(status: .canceled, mine: .accepted))
+    }
+
+    func testNewEventDefaultStartStaysOnTheDay() {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "UTC")!
+        func at(_ d: Int, _ h: Int, _ m: Int) -> Date { cal.date(from: DateComponents(year: 2030, month: 1, day: d, hour: h, minute: m))! }
+        func start(_ now: Date, on day: Date) -> Date { CalendarService.defaultStart(on: day, now: now, calendar: cal) }
+        XCTAssertEqual(start(at(5, 14, 10), on: at(5, 0, 0)), at(5, 14, 30))
+        XCTAssertEqual(start(at(5, 23, 30), on: at(5, 0, 0)), at(5, 23, 30))
+        XCTAssertEqual(start(at(5, 23, 31), on: at(5, 0, 0)), at(5, 23, 31), "not 00:00, which the form would save as this morning")
+        XCTAssertEqual(start(at(5, 23, 59), on: at(5, 0, 0)), at(5, 23, 59))
+        XCTAssertEqual(start(at(5, 23, 45), on: at(8, 0, 0)), at(8, 9, 0), "another day")
+    }
+}
+
+final class EventDraftTests: XCTestCase {
+    func testTheDraftOutlivesTheFormUntilSavedOrCancelled() {
+        let d = EventDraft(), first = Date(timeIntervalSince1970: 1_000), later = Date(timeIntervalSince1970: 9_000)
+        d.open(suggesting: first)
+        XCTAssertEqual(d.start, first)
+        d.title = "Demo sync"
+        d.minutes = 120
+        d.open(suggesting: later)   // the form went away without 取消, and is opened again
+        XCTAssertEqual(d.title, "Demo sync")
+        XCTAssertEqual(d.start, first, "the chosen time too")
+        XCTAssertEqual(d.minutes, 120)
+        d.clear()
+        d.open(suggesting: later)
+        XCTAssertEqual(d.title, "")
+        XCTAssertEqual(d.start, later)
+        XCTAssertEqual(d.minutes, 30, "a new event starts with the usual length")
     }
 }
 

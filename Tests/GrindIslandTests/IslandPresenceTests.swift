@@ -25,6 +25,69 @@ final class IslandPresenceTests: XCTestCase {
         XCTAssertEqual(V.rank(macNotice: false, meeting: false, timerAlone: true), 3)
         XCTAssertEqual(V.rank(macNotice: false, meeting: false, timerAlone: false), 0)
     }
+
+    func testIslandStaysOpenWhileTheFormIsFilledIn() {
+        func delay(menu: Bool = false, form: Bool = true, has: Bool = false, had: Bool = false, inside: Bool = false, entered: Bool = true) -> TimeInterval? {
+            NotchPanel.collapseDelay(menuOpen: menu, formOpen: form, hasKeyboard: has, hadKeyboard: had, pointerInside: inside, pointerEntered: entered)
+        }
+        XCTAssertNil(delay(has: true, had: true), "typing")
+        XCTAssertEqual(delay(had: true), 0.35, "another app is in front")
+        XCTAssertEqual(delay(had: true, inside: true), 0.35, "also with the pointer still on the island")
+        XCTAssertNil(delay(inside: true), "just opened: the keyboard is on its way")
+        XCTAssertNil(delay(menu: true, had: true, inside: true))
+        XCTAssertNil(delay(menu: true, form: false))
+        XCTAssertNil(delay(form: false, had: true, inside: true), "no form: the pointer keeps it open")
+        XCTAssertEqual(delay(form: false), 0.35)
+        XCTAssertEqual(delay(form: false, entered: false), 2.5)
+    }
+}
+
+/// Starts and stops nothing: the test says when it is ready and how it ends.
+private final class FakeCapture: ScreenCapture {
+    var ready: (Bool) -> Void = { _ in }, ended: (Outcome) -> Void = { _ in }, stops = 0
+    override func start(displayID: CGDirectDisplayID, scale: CGFloat, to url: URL, options: Options,
+                        ready: @escaping (Bool) -> Void, ended: @escaping (Outcome) -> Void) { self.ready = ready; self.ended = ended }
+    override func stop(closed: (() -> Void)? = nil) { stops += 1 }
+}
+
+final class RecordingStartTests: XCTestCase {
+    private var captures: [FakeCapture] = [], keysReleased = 0
+    private lazy var recorder = ScreenRecorder(makeCapture: { [unowned self] in captures.append(FakeCapture()); return captures.last! },
+                                               releaseKeys: { [unowned self] in keysReleased += 1 })
+
+    override func setUpWithError() throws {
+        try XCTSkipUnless(AppSettings.shared.screenRecording && !NSScreen.screens.isEmpty)
+        NoticeCenter.shared.dismiss()
+    }
+    override func tearDown() { NoticeCenter.shared.dismiss() }
+
+    func testASecondPressWhileStartingStops() {
+        recorder.toggle()
+        XCTAssertTrue(recorder.starting)
+        recorder.toggle()
+        XCTAssertEqual(captures.map(\.stops), [1])
+        captures[0].ready(true)   // it had just begun when the stop came
+        XCTAssertFalse(recorder.recording)
+        captures[0].ended(.lost)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))   // notices are posted on the next turn
+        XCTAssertEqual(NoticeCenter.shared.current?.title, "錄影已取消", "stopped before it began: nothing was lost")
+        XCTAssertFalse(recorder.busy)
+    }
+
+    func testARecordingThatCouldNotStartGivesTheShortcutsBack() {
+        recorder.toggle()
+        captures[0].ready(false)
+        XCTAssertEqual(keysReleased, 1)
+        XCTAssertFalse(recorder.busy)
+    }
+
+    func testAFailureWhileStartingIsSaid() {
+        recorder.toggle()
+        captures[0].ended(.lost)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        XCTAssertEqual(NoticeCenter.shared.current?.title, "錄影未儲存")
+        XCTAssertFalse(recorder.busy)
+    }
 }
 
 final class ScreenRecorderTests: XCTestCase {

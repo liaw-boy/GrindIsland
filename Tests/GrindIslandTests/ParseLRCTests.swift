@@ -14,6 +14,45 @@ final class ParseLRCTests: XCTestCase {
         XCTAssertEqual(LyricService.parseLRC(lrc: "[00:01.00]a", translationLrc: huge).lines.map(\.translation), [nil])
     }
 
+    func testOnlyTheFirstLinesOfAHugeFileAreRead() {
+        let blank = String(repeating: "\n", count: LyricService.maxFileLines)
+        XCTAssertTrue(LyricService.parseLRC(lrc: blank + "[00:01.00]too far down", translationLrc: nil).lines.isEmpty)
+        XCTAssertEqual(LyricService.parseLRC(lrc: String(blank.dropLast()) + "[00:01.00]last\n\n", translationLrc: nil).lines.map(\.text), ["last"])
+        XCTAssertEqual(LyricService.parseLRC(lrc: String(repeating: "\n", count: 50) + "[offset:500]\n[00:01.00]a", translationLrc: nil).lines.map(\.startTime), [1],
+                       "the offset belongs in the head")
+    }
+
+    func testAHugeLineIsCut() {
+        // Also when it is one single character with very many combining marks.
+        for long in [String(repeating: "啦", count: 60_000), "a" + String(repeating: "\u{301}", count: 90_000)] {
+            let line = LyricService.parseLRC(lrc: "[00:01.00]" + long, translationLrc: "[00:01.00]" + long).lines.first
+            XCTAssertEqual(line?.text.unicodeScalars.count, LyricService.maxLineScalars)
+            XCTAssertEqual(line?.translation?.unicodeScalars.count, LyricService.maxLineScalars)
+        }
+        let dashes = "[00:01.00]" + String(repeating: "-", count: 190_000)
+        let start = Date()
+        XCTAssertEqual(LyricService.parseLRC(lrc: dashes + "\n[00:02.00]kept\r\n", translationLrc: dashes).lines.map(\.text), ["kept"])
+        XCTAssertLessThan(Date().timeIntervalSince(start), 1)
+    }
+
+    func testAByteOrderMarkDoesNotCostTheFirstLine() {
+        XCTAssertEqual(LyricService.parseLRC(lrc: "\u{FEFF}[00:01.00]first\n[00:02.00]second", translationLrc: nil).lines.map(\.text), ["first", "second"])
+    }
+
+    func testTheFilesOffsetMovesAllLines() {
+        func starts(_ head: String, _ translation: String? = nil) -> [Double] {
+            LyricService.parseLRC(lrc: head + "\n[00:10.00]a\n[00:20.00]b", translationLrc: translation).lines.map(\.startTime)
+        }
+        XCTAssertEqual(starts("[offset:+500]"), [9.5, 19.5], "positive: earlier")
+        XCTAssertEqual(starts("\u{FEFF}[Offset: -1500]\r"), [11.5, 21.5])
+        XCTAssertEqual(starts("[offset:0]"), [10, 20])
+        XCTAssertEqual(starts("[offset:99999999]"), [10, 20], "nonsense is ignored")
+        // The translation of a file with an offset carries the same times, with or without repeating the tag.
+        for t in ["[00:10.00]甲\n[00:20.00]乙", "[offset:2000]\n[00:10.00]甲\n[00:20.00]乙"] {
+            XCTAssertEqual(LyricService.parseLRC(lrc: "[offset:2000]\n[00:10.00]a\n[00:20.00]b", translationLrc: t).lines.map(\.translation), ["甲", "乙"])
+        }
+    }
+
     func testParsesTimesAndTexts() {
         let doc = LyricService.parseLRC(lrc: "[00:10.50]first line\n[00:15.00]second line", translationLrc: nil)
         XCTAssertEqual(doc.lines.map(\.text), ["first line", "second line"])
@@ -62,6 +101,15 @@ final class ParseLRCTests: XCTestCase {
     func testWindowsLineEndingsStillParse() {
         let doc = LyricService.parseLRC(lrc: "[00:01.00]a\r\n[00:02.00]b\r\n", translationLrc: nil)
         XCTAssertEqual(doc.lines.map(\.text), ["a", "b"])
+    }
+
+    func testBilingualFileWithTwoLinesAtOneTime() {
+        let doc = LyricService.parseLRC(lrc: "[00:10.00]hello\n[00:10.00]你好\n[00:14.00]bye\n[00:14.00]再見", translationLrc: nil)
+        XCTAssertEqual(doc.lines.map(\.text), ["hello", "bye"])
+        XCTAssertEqual(doc.lines.map(\.translation), ["你好", "再見"])
+        XCTAssertEqual(doc.lines[0].endTime, 14, accuracy: 0.001)
+        let duet = LyricService.parseLRC(lrc: "[00:01.00]a\n[00:01.00]b\n[00:02.00]c\n[00:03.00]d", translationLrc: nil)
+        XCTAssertEqual(duet.lines.map(\.text), ["a", "b", "c", "d"], "a single shared time is not a translation")
     }
 }
 

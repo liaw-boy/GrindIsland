@@ -16,7 +16,7 @@ final class KeepAwake: ObservableObject {
                                              String(localized: "GrindIsland 保持喚醒") as CFString, &assertion) == kIOReturnSuccess
         isOn = ok
         NoticeCenter.shared.post(ok
-            ? IslandNotice(icon: "cup.and.saucer.fill", tint: .yellow, title: String(localized: "保持喚醒"), detail: String(localized: "螢幕與 Mac 不會自動睡眠"), trailing: String(localized: "開"))
+            ? IslandNotice(icon: "cup.and.saucer.fill", tint: .flatYellow, title: String(localized: "保持喚醒"), detail: String(localized: "螢幕與 Mac 不會自動睡眠"), trailing: String(localized: "開"))
             : IslandNotice(icon: "exclamationmark.triangle.fill", tint: .orange, title: String(localized: "保持喚醒"), detail: String(localized: "無法開啟"), trailing: "!"),
             seconds: 2)
     }

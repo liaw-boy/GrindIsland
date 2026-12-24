@@ -93,7 +93,7 @@ final class CalendarService: ObservableObject {
     func complete(_ t: Todo) {
         guard remindersAuthorized, let r = store.calendarItem(withIdentifier: t.id) as? EKReminder else { return }
         r.isCompleted = true
-        do { try store.save(r, commit: true) } catch { Self.cannotSave(); return }
+        do { try store.save(r, commit: true) } catch { r.reset(); Self.cannotSave(); return }   // reset: still open in our copy too
         dayTodos.removeAll { $0.id == t.id }
     }
 
@@ -239,11 +239,17 @@ final class CalendarService: ObservableObject {
         let end = Calendar.current.date(byAdding: .hour, value: 18, to: now) ?? now
         let pred = store.predicateForEvents(withStart: now.addingTimeInterval(-Self.graceSeconds), end: end, calendars: nil)
         items = store.events(matching: pred)
-            .filter { !$0.isAllDay && $0.endDate > now }
+            .filter { !$0.isAllDay && $0.endDate > now
+                && Self.attending(status: $0.status, mine: $0.attendees?.first(where: \.isCurrentUser)?.participantStatus) }
             .sorted { $0.startDate < $1.startDate }
             .prefix(12)
             .map(Self.item)
         announceStarts()
+    }
+
+    /// A cancelled meeting, or one the user declined, is not counted down to or announced (the day's list still has it).
+    static func attending(status: EKEventStatus, mine: EKParticipantStatus?) -> Bool {
+        status != .canceled && mine != .declined
     }
 
     /// After midnight a page left on "today" moves to the new today (and its month), instead of staying on yesterday.
@@ -328,7 +334,8 @@ final class CalendarService: ObservableObject {
     @discardableResult
     func addEvent(title: String, start: Date, minutes: Int) -> Bool {
         let t = Self.cleanTitle(title)
-        guard authorized, !t.isEmpty, (5...24 * 60).contains(minutes), let calendar = store.defaultCalendarForNewEvents else { return false }
+        guard authorized, !t.isEmpty, (5...24 * 60).contains(minutes) else { return false }
+        guard let calendar = store.defaultCalendarForNewEvents else { Self.cannotSave(); return false }   // only read-only calendars, say
         let e = EKEvent(eventStore: store)
         e.title = t
         e.startDate = start
@@ -375,6 +382,17 @@ final class CalendarService: ObservableObject {
         NSWorkspace.shared.open(u)
     }
 
+    /// The add form's first suggestion: today the next half hour, another day 9:00. In today's last half hour that would
+    /// be midnight, which the form (it keeps the day) would save as 00:00 this morning: suggest the current minute then.
+    static func defaultStart(on day: Date, now: Date, calendar: Calendar = .current) -> Date {
+        guard calendar.isDate(day, inSameDayAs: now) else {
+            return calendar.date(bySettingHour: 9, minute: 0, second: 0, of: day) ?? day
+        }
+        let m = calendar.component(.minute, from: now)
+        let next = calendar.date(byAdding: .minute, value: (30 - m % 30) % 30, to: now) ?? now
+        return calendar.isDate(next, inSameDayAs: now) ? next : now
+    }
+
     /// One notice when a meeting starts.
     private func announceStarts() {
         guard AppSettings.shared.meetingAlerts else { return }
@@ -386,14 +404,27 @@ final class CalendarService: ObservableObject {
     }
 }
 
+/// The new event being typed. It outlives the form (Esc, another app in front, another page), so opening the form
+/// again goes on where it stopped; only saving and 取消 end it. In memory only.
+final class EventDraft: ObservableObject {
+    static let shared = EventDraft()
+    @Published var title = ""
+    @Published var start = Date()
+    @Published var minutes = 30
+
+    func open(suggesting start: Date) {
+        if CalendarService.cleanTitle(title).isEmpty { title = ""; self.start = start; minutes = 30 }
+    }
+    func clear() { title = "" }
+}
+
 /// The expanded "行事曆" page: the system's month calendar on the left, the selected day's events (and a form to add
 /// one) on the right.
 struct CalendarPageView: View {
     @ObservedObject private var cal = CalendarService.shared
+    @ObservedObject private var draft = EventDraft.shared
+    @EnvironmentObject private var geom: NotchGeometry   // this display's island
     @State private var adding = false
-    @State private var newTitle = ""
-    @State private var newStart = Date()
-    @State private var newMinutes = 30
     @FocusState private var titleFocused: Bool
     private let calendar = Calendar.current
 
@@ -406,7 +437,7 @@ struct CalendarPageView: View {
                 else if adding { addForm.transition(.move(edge: .trailing).combined(with: .opacity)) }
                 else { eventsSide.transition(.move(edge: .leading).combined(with: .opacity)) }
             }
-            .animation(.spring(response: 0.35, dampingFraction: 0.85), value: adding)
+            .animation(Motion.standard, value: adding)
         }
         .padding(.horizontal, 22).padding(.top, 2).padding(.bottom, 6)
         .environment(\.colorScheme, .dark)
@@ -425,7 +456,7 @@ struct CalendarPageView: View {
                 Button { cal.requestAccess() } label: {
                     Text("允許讀取行事曆").font(.system(size: 12, weight: .bold)).foregroundColor(.black)
                         .padding(.horizontal, 12).padding(.vertical, 5)
-                        .background(Capsule().fill(Color.green)).contentShape(Capsule())
+                        .background(Capsule().fill(Color.flatGreen)).contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
             }
@@ -449,8 +480,8 @@ struct CalendarPageView: View {
             }
             if cal.dayItems.isEmpty && cal.dayTodos.isEmpty {
                 VStack(spacing: 6) {
-                    Image(systemName: "sparkles").font(.system(size: 18)).foregroundColor(.white.opacity(0.4))
-                    Text(cal.remindersAuthorized ? "這天沒有行程和提醒事項" : "這天沒有行程").font(.system(size: 11)).foregroundColor(.white.opacity(0.5))
+                    Image(systemName: "calendar").font(.system(size: 22)).foregroundColor(.white.opacity(0.55))
+                    Text(cal.remindersAuthorized ? "這天沒有行程和提醒事項" : "這天沒有行程").font(.system(size: 11)).foregroundColor(.white.opacity(0.55))
                     remindersButton
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -461,7 +492,7 @@ struct CalendarPageView: View {
                         ForEach(cal.dayTodos) { todoRow($0).transition(.opacity.combined(with: .move(edge: .leading))) }
                         remindersButton
                     }
-                    .animation(.spring(response: 0.35, dampingFraction: 0.85), value: cal.dayTodos)
+                    .animation(Motion.standard, value: cal.dayTodos)
                 }
             }
         }
@@ -488,18 +519,18 @@ struct CalendarPageView: View {
                 Image(systemName: "repeat").font(.system(size: 11, weight: .semibold))
                     .foregroundColor(t.color.opacity(0.8)).frame(width: 18, height: 18).help("重複的提醒事項")
             } else {
-                Button { withAnimation { cal.complete(t) } } label: {
+                Button { withAnimation(Motion.standard) { cal.complete(t) } } label: {
                     Image(systemName: "circle").font(.system(size: 14, weight: .medium)).foregroundColor(t.color)
                         .frame(width: 18, height: 18).contentShape(Circle())
                 }
-                .buttonStyle(.plain).help("標示為完成")
+                .buttonStyle(.plain).named("標示為完成")
             }
             VStack(alignment: .leading, spacing: 1) {
                 Text(t.title).font(.system(size: 12, weight: .semibold)).foregroundColor(.white).lineLimit(1)
                 if let d = t.due {
                     Text(overdue ? String(localized: "逾期・\(d.formatted(.dateTime.month().day()))")
                          : (t.projected ? String(localized: "重複・") : "") + (t.hasTime ? d.formatted(date: .omitted, time: .shortened) : String(localized: "提醒事項")))
-                        .font(.system(size: 10)).monospacedDigit().foregroundColor(overdue ? .red.opacity(0.85) : .white.opacity(0.5))
+                        .font(.system(size: 10)).monospacedDigit().foregroundColor(overdue ? .red.opacity(0.85) : .white.opacity(0.55))
                 }
             }
             Spacer(minLength: 4)
@@ -520,7 +551,7 @@ struct CalendarPageView: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(i.title).font(.system(size: 12, weight: .semibold)).foregroundColor(.white).lineLimit(1)
                 Text(i.allDay ? "整天" : "\(i.start.formatted(date: .omitted, time: .shortened)) – \(i.end.formatted(date: .omitted, time: .shortened))")
-                    .font(.system(size: 10)).monospacedDigit().foregroundColor(.white.opacity(0.5))
+                    .font(.system(size: 10)).monospacedDigit().foregroundColor(.white.opacity(0.55))
             }
             Spacer(minLength: 4)
             if !i.allDay, i.start > cal.now, i.start.timeIntervalSince(cal.now) < 3 * 3600 {
@@ -530,7 +561,7 @@ struct CalendarPageView: View {
                 Button { cal.join(i) } label: {
                     Text("加入").font(.system(size: 10, weight: .bold)).foregroundColor(.black)
                         .padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(Capsule().fill(Color.green)).contentShape(Capsule())
+                        .background(Capsule().fill(Color.flatGreen)).contentShape(Capsule())
                 }.buttonStyle(.plain)
             }
         }
@@ -544,52 +575,46 @@ struct CalendarPageView: View {
     private var addForm: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("新增到 \(dayTitle)").font(.system(size: 12, weight: .bold)).foregroundColor(.white.opacity(0.9))
-            TextField("行程名稱", text: $newTitle)
+            TextField("行程名稱", text: $draft.title)
                 .textFieldStyle(.plain).font(.system(size: 13))
                 .padding(.horizontal, 9).padding(.vertical, 6)
                 .background(RoundedRectangle(cornerRadius: 7).fill(Color.white.opacity(0.1)))
                 .focused($titleFocused)
                 .onSubmit(save)
             HStack(spacing: 8) {
-                DatePicker("", selection: $newStart, displayedComponents: .hourAndMinute).labelsHidden().fixedSize()
-                Picker("", selection: $newMinutes) {
+                DatePicker("", selection: $draft.start, displayedComponents: .hourAndMinute).labelsHidden().fixedSize()
+                Picker("", selection: $draft.minutes) {
                     ForEach([15, 30, 45, 60, 90, 120], id: \.self) { Text($0 < 60 ? "\($0) 分鐘" : "\(Double($0) / 60, specifier: "%g") 小時").tag($0) }
                 }
                 .labelsHidden().fixedSize()
                 Spacer()
-                Button("取消") { setAdding(false) }.buttonStyle(.plain).font(.system(size: 11)).foregroundColor(.white.opacity(0.6))
+                Button("取消") { draft.clear(); setAdding(false) }.buttonStyle(.plain).font(.system(size: 11)).foregroundColor(.white.opacity(0.6))
                 Button(action: save) {
                     Text("加入行程").font(.system(size: 11, weight: .bold)).foregroundColor(.black)
                         .padding(.horizontal, 10).padding(.vertical, 4)
-                        .background(Capsule().fill(Color.green)).contentShape(Capsule())
+                        .background(Capsule().fill(Color.flatGreen)).contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
-                .disabled(CalendarService.cleanTitle(newTitle).isEmpty)
-                .opacity(CalendarService.cleanTitle(newTitle).isEmpty ? 0.4 : 1)
+                .disabled(CalendarService.cleanTitle(draft.title).isEmpty)
+                .opacity(CalendarService.cleanTitle(draft.title).isEmpty ? 0.4 : 1)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     private func setAdding(_ on: Bool) {
-        if on {
-            // Next half hour on the selected day.
-            let now = Date()
-            let base = calendar.isDate(cal.selectedDay, inSameDayAs: now) ? now : (calendar.date(bySettingHour: 9, minute: 0, second: 0, of: cal.selectedDay) ?? now)
-            let m = calendar.component(.minute, from: base)
-            newStart = calendar.date(byAdding: .minute, value: (30 - m % 30) % 30, to: base) ?? base
-            newTitle = ""
-        }
-        NotchPanel.acceptKeyboard(on)
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { adding = on }
+        if on { draft.open(suggesting: CalendarService.defaultStart(on: cal.selectedDay, now: Date(), calendar: calendar)) }
+        NotchPanel.acceptKeyboard(on, on: geom)
+        withAnimation(Motion.standard) { adding = on }
         if on { DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { titleFocused = true } }
     }
 
     private func save() {
         // The day can change in the month picker while the form is open: take the day from it, the time from the form.
-        let hm = calendar.dateComponents([.hour, .minute], from: newStart)
-        let start = calendar.date(bySettingHour: hm.hour ?? 9, minute: hm.minute ?? 0, second: 0, of: cal.selectedDay) ?? newStart
-        guard cal.addEvent(title: newTitle, start: start, minutes: newMinutes) else { return }
+        let hm = calendar.dateComponents([.hour, .minute], from: draft.start)
+        let start = calendar.date(bySettingHour: hm.hour ?? 9, minute: hm.minute ?? 0, second: 0, of: cal.selectedDay) ?? draft.start
+        guard cal.addEvent(title: draft.title, start: start, minutes: draft.minutes) else { return }
+        draft.clear()
         NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
         setAdding(false)
     }
@@ -606,13 +631,13 @@ struct MiniMonth: View {
             HStack(spacing: 6) {
                 Text(monthTitle).font(.system(size: 12, weight: .bold)).foregroundColor(.red)
                 Spacer()
-                arrow("chevron.left", -1)
-                arrow("chevron.right", 1)
+                arrow("chevron.left", "上個月", -1)
+                arrow("chevron.right", "下個月", 1)
             }
             .padding(.horizontal, 3)
             LazyVGrid(columns: columns, spacing: 0) {
                 ForEach(Array(weekdays.enumerated()), id: \.offset) { _, d in
-                    Text(d).font(.system(size: 9, weight: .semibold)).foregroundColor(.white.opacity(0.45))
+                    Text(d).font(.system(size: 9, weight: .semibold)).foregroundColor(.white.opacity(0.55))
                 }
                 ForEach(Array(CalendarService.monthCells(cal.shownMonth).enumerated()), id: \.offset) { _, day in
                     if let day = day { cell(day) } else { Color.clear.frame(height: 16) }
@@ -638,16 +663,19 @@ struct MiniMonth: View {
                 .frame(maxWidth: .infinity).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(date.formatted(date: .complete, time: .omitted))
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    private func arrow(_ icon: String, _ step: Int) -> some View {
+    private func arrow(_ icon: String, _ name: LocalizedStringKey, _ step: Int) -> some View {
         Button {
-            withAnimation(.snappy) { cal.shownMonth = calendar.date(byAdding: .month, value: step, to: cal.shownMonth) ?? cal.shownMonth }
+            withAnimation(Motion.standard) { cal.shownMonth = calendar.date(byAdding: .month, value: step, to: cal.shownMonth) ?? cal.shownMonth }
         } label: {
             Image(systemName: icon).font(.system(size: 10, weight: .bold)).foregroundColor(.white.opacity(0.6))
                 .frame(width: 18, height: 16).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .named(name)
     }
 
     private var monthTitle: String {

@@ -13,6 +13,8 @@ final class ShelfStore: ObservableObject {
         let added: Date
         var url: URL { URL(fileURLWithPath: path) }
         var name: String { url.lastPathComponent }
+        /// False while its disk is not connected.
+        var isHere: Bool { FileManager.default.fileExists(atPath: path) }
     }
 
     static let maxItems = 30
@@ -20,6 +22,9 @@ final class ShelfStore: ObservableObject {
     private static let key = "shelfItems"
 
     @Published private(set) var items: [Item] = []
+    /// What 清空 took off, for a few seconds, so that one wrong click is not the end of the list.
+    @Published private(set) var cleared: [Item] = []
+    private var clears = 0   // the last 清空, so that an earlier one's timer does not end this one's undo
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
@@ -44,18 +49,40 @@ final class ShelfStore: ObservableObject {
     }
 
     func remove(_ item: Item) { items.removeAll { $0 == item }; save() }
-    func clear() { items = []; save() }
+    func clear(undoFor seconds: TimeInterval = 8) {
+        let gone = items
+        items = []
+        cleared = gone + cleared.filter { old in !gone.contains { $0.path == old.path } }   // twice in a row: both come back
+        save()
+        clears += 1
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self, clears] in if self?.clears == clears { self?.cleared = [] } }
+    }
 
-    /// Drops files that are gone or older than a day, and keeps at most `maxItems`.
-    static func pruned(_ items: [Item], now: Date) -> [Item] {
-        Array(items.filter { now.timeIntervalSince($0.added) < keepSeconds && FileManager.default.fileExists(atPath: $0.path) }
-            .prefix(maxItems))
+    /// Puts the cleared files back, behind anything added since.
+    func undoClear(now: Date = Date()) {
+        items = Self.pruned(items + cleared.filter { old in !items.contains { $0.path == old.path } }, now: now)
+        cleared = []
+        save()
+    }
+
+    /// Drops files that are gone or older than a day, and keeps at most `maxItems`. A file on a disk that is not
+    /// connected right now is not gone.
+    static func pruned(_ items: [Item], now: Date, exists: (String) -> Bool = FileManager.default.fileExists) -> [Item] {
+        Array(items.filter { item in
+            guard now.timeIntervalSince(item.added) < keepSeconds else { return false }
+            if exists(item.path) { return true }
+            let parts = item.path.split(separator: "/")
+            return parts.count > 2 && parts[0] == "Volumes" && !exists("/Volumes/\(parts[1])")
+        }
+        .prefix(maxItems))
     }
 
     private func save() { defaults.set(try? JSONEncoder().encode(items), forKey: Self.key) }
 
     func airDrop(_ items: [Item]) {
-        NSSharingService(named: .sendViaAirDrop)?.perform(withItems: items.map(\.url))
+        let here = items.filter(\.isHere)
+        guard !here.isEmpty else { return }
+        NSSharingService(named: .sendViaAirDrop)?.perform(withItems: here.map(\.url))
     }
 }
 
@@ -116,7 +143,7 @@ enum Taildrop {
 
 /// The expanded "暫存" page: drop files in, drag them out, double-click to open.
 struct ShelfView: View {
-    @ObservedObject private var shelf = ShelfStore.shared
+    @ObservedObject var shelf = ShelfStore.shared
     @State private var targeted = false
     @State private var hovered: String?
     @State private var tailTargets: [Taildrop.Target] = []
@@ -128,7 +155,9 @@ struct ShelfView: View {
                     Image(systemName: "tray.and.arrow.down").font(.system(size: 26, weight: .medium))
                         .foregroundColor(.white.opacity(targeted ? 0.95 : 0.6))
                         .symbolEffect(.bounce, value: targeted)
-                    Text("把檔案拖到這裡暫放，之後再拖出去用").font(.system(size: 12)).foregroundColor(.white.opacity(0.55))
+                    Text(shelf.cleared.isEmpty ? "把檔案拖到這裡暫放，之後再拖出去用" : "已清空 \(shelf.cleared.count) 個檔案（原檔都還在）")
+                        .font(.system(size: 12)).foregroundColor(.white.opacity(0.6))
+                    undoButton
                 }
             } else {
                 HStack(alignment: .center, spacing: 0) {
@@ -141,6 +170,8 @@ struct ShelfView: View {
                         .padding(.horizontal, 22).padding(.vertical, 10)
                     }
                     .fadedRowEdges()
+                    // A file added right after 清空: the way back stays. Beside the column, which has no height to spare.
+                    undoButton.fixedSize().padding(.trailing, 10)
                     // A column inside the dashed frame with air above and below; with the 截圖 / 剪貼簿 switch under the
                     // page there is less height, so the buttons get a little smaller rather than touch the frame.
                     ViewThatFits(in: .vertical) {
@@ -159,17 +190,23 @@ struct ShelfView: View {
                 .padding(.horizontal, 14).padding(.vertical, 6)
         )
         .scaleEffect(targeted ? 1.02 : 1)
-        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: targeted)
+        .animation(Motion.standard, value: targeted)
         .onDrop(of: [.fileURL], isTargeted: $targeted) { providers in
             for p in providers {
                 _ = p.loadObject(ofClass: URL.self) { url, _ in
                     guard let url = url else { return }
                     DispatchQueue.main.async {
-                        withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) { shelf.add([url]) }
+                        withAnimation(Motion.standard) { shelf.add([url]) }
                     }
                 }
             }
             return true
+        }
+    }
+
+    @ViewBuilder private var undoButton: some View {
+        if !shelf.cleared.isEmpty {
+            Button("復原") { withAnimation(Motion.standard) { shelf.undoClear() } }.buttonStyle(IslandButton())
         }
     }
 
@@ -181,6 +218,7 @@ struct ShelfView: View {
                 .lineLimit(1).truncationMode(.middle).frame(width: 66)
         }
         .frame(width: 70)
+        .opacity(item.isHere ? 1 : 0.5)
         .contentShape(Rectangle())
         // Hover: a ✕ in the corner removes just this file from the shelf (the file itself is untouched).
         .overlay(alignment: .topTrailing) {
@@ -188,14 +226,18 @@ struct ShelfView: View {
                 Image(systemName: "xmark").font(.system(size: 8, weight: .heavy)).foregroundColor(.black)
                     .frame(width: 16, height: 16).background(Circle().fill(Color.white.opacity(0.9)))
                     .contentShape(Circle())
-                    .onTapGesture { withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { shelf.remove(item) } }
+                    .onTapGesture { withAnimation(Motion.standard) { shelf.remove(item) } }
                     .help("從暫存移除")
                     .offset(x: -4, y: -4)
                     .transition(.scale(scale: 0.3).combined(with: .opacity))
             }
         }
-        .onHover { inside in withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) { hovered = inside ? item.id : (hovered == item.id ? nil : hovered) } }
+        .onHover { inside in withAnimation(Motion.standard) { hovered = inside ? item.id : (hovered == item.id ? nil : hovered) } }
         .onTapGesture(count: 2) { NSWorkspace.shared.open(item.url) }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { NSWorkspace.shared.open(item.url) }
+        .accessibilityAction(named: Text("從暫存移除")) { shelf.remove(item) }
         .onDrag { NSItemProvider(contentsOf: item.url) ?? NSItemProvider() }
         .contextMenu {
             Button("打開") { NSWorkspace.shared.open(item.url) }
@@ -208,7 +250,7 @@ struct ShelfView: View {
                 }
             }
             Divider()
-            Button("從暫存移除") { withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { shelf.remove(item) } }
+            Button("從暫存移除") { withAnimation(Motion.standard) { shelf.remove(item) } }
         }
         .help(item.path)
     }
@@ -222,7 +264,7 @@ struct ShelfView: View {
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
         .fixedSize()
-        .help("Taildrop（Tailscale）")
+        .named("Taildrop（Tailscale）")
         .onAppear(perform: loadTargets)
     }
 
@@ -233,10 +275,11 @@ struct ShelfView: View {
         }
     }
 
-    private func sendTail(_ items: [ShelfStore.Item], _ t: Taildrop.Target) {
+    private func sendTail(_ all: [ShelfStore.Item], _ t: Taildrop.Target) {
+        let items = all.filter(\.isHere)
         Taildrop.send(items.map(\.path), to: t) { ok in
             NoticeCenter.shared.post(IslandNotice(icon: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill",
-                                                  tint: ok ? .green : .orange, title: "Taildrop",
+                                                  tint: ok ? .flatGreen : .orange, title: "Taildrop",
                                                   detail: ok ? String(localized: "已傳送 \(items.count) 個檔案到 \(t.name)") : String(localized: "傳送到 \(t.name) 失敗"),
                                                   trailing: ok ? "✓" : "!"))
         }
@@ -245,14 +288,14 @@ struct ShelfView: View {
     @ViewBuilder private func sideButtons(small: Bool) -> some View {
         sideButton("airdrop", image: nil, systemPrivate: true, small: small, "AirDrop 全部") { shelf.airDrop(shelf.items) }
         if Taildrop.cli != nil { taildropMenu(shelf.items, small: small) }
-        sideButton("trash", image: nil, small: small, "清空") { withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { shelf.clear() } }
+        sideButton("trash", image: nil, small: small, "清空") { withAnimation(Motion.standard) { shelf.clear() } }
     }
 
     private func sideButton(_ icon: String, image: NSImage?, systemPrivate: Bool = false, small: Bool = false, _ label: LocalizedStringKey,
                             _ action: @escaping () -> Void) -> some View {
         Button(action: action) { buttonFace(icon, image: image, systemPrivate: systemPrivate, small: small) }
             .buttonStyle(.plain)
-            .help(label)
+            .named(label)
     }
 
     /// A white glyph, like the trash button: an SF Symbol, or a template image (Tailscale's dots).

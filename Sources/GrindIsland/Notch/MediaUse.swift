@@ -54,7 +54,7 @@ final class MediaUse: ObservableObject {
         case .mic:
             return IslandNotice(icon: "mic.fill", tint: .orange, title: String(localized: "麥克風使用中"), detail: name ?? String(localized: "有 App 開始使用麥克風"), trailing: "●")
         case .camera:
-            return IslandNotice(icon: "video.fill", tint: .green, title: String(localized: "相機使用中"), detail: String(localized: "有 App 開始使用相機"), trailing: "●")
+            return IslandNotice(icon: "video.fill", tint: .flatGreen, title: String(localized: "相機使用中"), detail: String(localized: "有 App 開始使用相機"), trailing: "●")
         }
     }
 
@@ -140,11 +140,11 @@ struct MediaUseDots: View {
 
     var body: some View {
         HStack(spacing: 3) {
-            if settings.mediaUseNotices && use.cameraOn { Circle().fill(Color.green).frame(width: 5, height: 5) }
+            if settings.mediaUseNotices && use.cameraOn { Circle().fill(Color.flatGreen).frame(width: 5, height: 5) }
             if settings.mediaUseNotices && use.micOn { Circle().fill(Color.orange).frame(width: 5, height: 5) }
         }
-        .animation(.easeInOut(duration: 0.2), value: use.micOn)
-        .animation(.easeInOut(duration: 0.2), value: use.cameraOn)
+        .animation(Motion.quick, value: use.micOn)
+        .animation(Motion.quick, value: use.cameraOn)
         .allowsHitTesting(false)
     }
 }

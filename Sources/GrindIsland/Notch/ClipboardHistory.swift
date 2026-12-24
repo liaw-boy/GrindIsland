@@ -67,8 +67,8 @@ final class ClipboardHistory: ObservableObject {
         let old = items.first { $0.text == raw }
         var out = items.filter { $0.text != raw }
         out.insert(Item(text: raw, copied: now, pinned: old?.pinned ?? false), at: 0)
-        // Over the limit: drop the oldest unpinned ones.
-        while out.count > maxItems, let i = out.lastIndex(where: { !$0.pinned }) { out.remove(at: i) }
+        // Over the limit: drop the oldest unpinned ones, never the new one (one too many when all others are pinned).
+        while out.count > maxItems, let i = out.dropFirst().lastIndex(where: { !$0.pinned }) { out.remove(at: i) }
         return out
     }
 
@@ -125,7 +125,7 @@ struct ClipboardView: View {
 
     private func note(_ t: LocalizedStringKey) -> some View {
         VStack(spacing: 6) {
-            Image(systemName: "doc.on.clipboard").font(.system(size: 22)).foregroundColor(.white.opacity(0.5))
+            Image(systemName: "doc.on.clipboard").font(.system(size: 22)).foregroundColor(.white.opacity(0.55))
             Text(t).font(.system(size: 11)).foregroundColor(.white.opacity(0.55)).multilineTextAlignment(.center)
         }
         .padding(.horizontal, 40)
@@ -134,16 +134,16 @@ struct ClipboardView: View {
     private func row(_ item: ClipboardHistory.Item) -> some View {
         HStack(spacing: 8) {
             Image(systemName: item.pinned ? "pin.fill" : "text.alignleft").font(.system(size: 10))
-                .foregroundColor(item.pinned ? .orange : .white.opacity(0.4)).frame(width: 14)
+                .foregroundColor(item.pinned ? .orange : .white.opacity(0.55)).frame(width: 14)
             Text(item.text.replacingOccurrences(of: "\n", with: " ⏎ ")).font(.system(size: 11.5)).foregroundColor(.white.opacity(0.9))
                 .lineLimit(1).truncationMode(.tail)
             Spacer(minLength: 4)
             if hovered == item.id {
                 iconButton(item.pinned ? "pin.slash" : "pin", item.pinned ? "取消釘選" : "釘選") { clip.togglePin(item) }
-                iconButton("xmark", "移除") { withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { clip.remove(item) } }
+                iconButton("xmark", "移除") { withAnimation(Motion.standard) { clip.remove(item) } }
             } else {
                 Text(item.copied.formatted(date: .omitted, time: .shortened)).font(.system(size: 9.5)).monospacedDigit()
-                    .foregroundColor(.white.opacity(0.35))
+                    .foregroundColor(.white.opacity(0.55))
             }
         }
         .padding(.horizontal, 8).padding(.vertical, 5)
@@ -151,6 +151,11 @@ struct ClipboardView: View {
         .contentShape(Rectangle())
         .onHover { hovered = $0 ? item.id : (hovered == item.id ? nil : hovered) }
         .onTapGesture { clip.copy(item) }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { clip.copy(item) }
+        .accessibilityAction(named: Text(item.pinned ? "取消釘選" : "釘選")) { clip.togglePin(item) }
+        .accessibilityAction(named: Text("移除")) { clip.remove(item) }
         .onDrag { NSItemProvider(object: item.text as NSString) }
         .help("點一下複製")
     }
@@ -158,6 +163,6 @@ struct ClipboardView: View {
     private func iconButton(_ icon: String, _ label: LocalizedStringKey, _ action: @escaping () -> Void) -> some View {
         Image(systemName: icon).font(.system(size: 10, weight: .semibold)).foregroundColor(.white.opacity(0.8))
             .frame(width: 20, height: 20).background(Circle().fill(Color.white.opacity(0.1))).contentShape(Circle())
-            .onTapGesture(perform: action).help(label)
+            .onTapGesture(perform: action).named(label)
     }
 }

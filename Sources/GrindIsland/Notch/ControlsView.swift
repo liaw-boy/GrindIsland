@@ -19,18 +19,18 @@ struct ControlsView: View {
     var body: some View {
         HStack(alignment: .center, spacing: 24) {
             VStack(spacing: picking == nil ? 12 : 0) {
-                level(muted ? "speaker.slash.fill" : "speaker.wave.3.fill", value: $volume) { v in
+                level("音量", muted ? "speaker.slash.fill" : "speaker.wave.3.fill", value: $volume) { v in
                     guard let dev = MediaKeys.Audio.defaultOutput() else { return }
                     if muted { _ = MediaKeys.Audio.setMuted(dev, false); muted = false }
                     _ = MediaKeys.Audio.setVolume(dev, Float(v))
                 }
                 if display != nil {
-                    level("sun.max.fill", value: Binding(get: { display ?? 0 }, set: { display = $0 })) { v in
+                    level("螢幕亮度", "sun.max.fill", value: Binding(get: { display ?? 0 }, set: { display = $0 })) { v in
                         _ = BrightnessMonitor.shared.setDisplay(Float(v))
                     }
                 }
                 if keyboard != nil {
-                    level("light.max", value: Binding(get: { keyboard ?? 0 }, set: { keyboard = $0 })) { v in
+                    level("鍵盤背光", "light.max", value: Binding(get: { keyboard ?? 0 }, set: { keyboard = $0 })) { v in
                         _ = BrightnessMonitor.shared.setKeyboard(Float(v))
                     }
                 }
@@ -45,25 +45,25 @@ struct ControlsView: View {
             } else {
             Grid(horizontalSpacing: 6, verticalSpacing: 6) {
               GridRow {
-                tile("rectangle.inset.filled", String(localized: "全螢幕截圖"), tint: .white) { recorder.screenshot(.screen) }
-                tile("camera.viewfinder", String(localized: "選取截圖"), tint: .white) { recorder.screenshot(.pick) }
-                tile("text.viewfinder", String(localized: "擷取文字"), tint: .green) { TextGrabber.shared.grab() }
-                if settings.screenRecording || recorder.recording {   // turned off in settings: no button that does nothing
+                tile("rectangle.inset.filled", String(localized: "全螢幕截圖")) { recorder.screenshot(.screen) }
+                tile("camera.viewfinder", String(localized: "選取截圖")) { recorder.screenshot(.pick) }
+                tile("text.viewfinder", String(localized: "擷取文字")) { TextGrabber.shared.grab() }
+                if settings.screenRecording || recorder.busy {   // turned off in settings: no button that does nothing
                     tile(recorder.recording ? "stop.fill" : "record.circle", recorder.recording
-                         ? ScreenRecorder.elapsed(recorder.elapsed) : String(localized: "螢幕錄影（按鈕）", defaultValue: "螢幕錄影"),
-                         tint: .red, on: recorder.recording) { recorder.toggle() }
+                         ? ScreenRecorder.elapsed(recorder.elapsed) : recorder.starting ? String(localized: "準備錄影") : String(localized: "螢幕錄影（按鈕）", defaultValue: "螢幕錄影"),
+                         tint: .red, on: recorder.busy) { recorder.toggle() }
                 }
-                tile(muted ? "speaker.slash.fill" : "speaker.fill", muted ? String(localized: "已靜音") : String(localized: "靜音"), tint: .orange, on: muted) {
+                tile(muted ? "speaker.slash.fill" : "speaker.fill", muted ? String(localized: "已靜音") : String(localized: "靜音"), on: muted) {
                     guard let dev = MediaKeys.Audio.defaultOutput() else { return }
                     if MediaKeys.Audio.setMuted(dev, !muted) { muted.toggle() }
                 }
               }
               GridRow {
-                tile("moon.zzz.fill", String(localized: "睡眠"), tint: .indigo) { Self.sleepMac() }
-                tile("lock.fill", String(localized: "鎖定螢幕（按鈕）", defaultValue: "鎖定螢幕"), tint: .mint) { Self.lockScreen() }
+                tile("moon.zzz.fill", String(localized: "睡眠")) { Self.sleepMac() }
+                tile("lock.fill", String(localized: "鎖定螢幕（按鈕）", defaultValue: "鎖定螢幕")) { Self.lockScreen() }
                 tile(awake.isOn ? "cup.and.saucer.fill" : "cup.and.saucer", awake.isOn ? String(localized: "喚醒中") : String(localized: "保持喚醒（按鈕）", defaultValue: "保持喚醒"),
-                     tint: .yellow, on: awake.isOn) { awake.toggle() }
-                tile("eject.fill", ejectNote ?? String(localized: "退出磁碟（按鈕）", defaultValue: "退出磁碟"), tint: .cyan) {
+                     on: awake.isOn) { awake.toggle() }
+                tile("eject.fill", ejectNote ?? String(localized: "退出磁碟（按鈕）", defaultValue: "退出磁碟")) {
                     // Read now, not the list from up to a second ago: a disk plugged in since must not be ejected
                     // unasked. Several disks: choose; exactly one (or none, which says so): eject it at once.
                     let now = Self.ejectableVolumes()
@@ -103,20 +103,20 @@ struct ControlsView: View {
     }
 
     /// A slider row: icon, track, percentage. `apply` runs as it moves.
-    private func level(_ icon: String, value: Binding<Double>, apply: @escaping (Double) -> Void) -> some View {
+    private func level(_ name: LocalizedStringKey, _ icon: String, value: Binding<Double>, apply: @escaping (Double) -> Void) -> some View {
         HStack(spacing: 10) {
             Image(systemName: icon, variableValue: value.wrappedValue).font(.system(size: 13, weight: .semibold))
-                .foregroundColor(.white.opacity(0.85)).frame(width: 22)
-            IslandSlider(value: Binding(get: { value.wrappedValue }, set: { value.wrappedValue = $0; apply($0) }), range: 0...1,
+                .foregroundColor(.white.opacity(0.85)).frame(width: 22).help(name).accessibilityHidden(true)
+            IslandSlider(name: name, value: Binding(get: { value.wrappedValue }, set: { value.wrappedValue = $0; apply($0) }), range: 0...1,
                          detents: AppSettings.shared.sliderDetents ? [0, 0.25, 0.5, 0.75, 1] : [])
             Text("\(Int((value.wrappedValue * 100).rounded()))").font(.system(size: 11, weight: .semibold)).monospacedDigit()
-                .foregroundColor(.white.opacity(0.6)).frame(width: 28, alignment: .trailing)
+                .foregroundColor(.white.opacity(0.6)).frame(width: 28, alignment: .trailing).accessibilityHidden(true)
         }
         .frame(maxHeight: picking == nil ? nil : .infinity)   // beside the disk list (full height), spread like its rows
     }
 
     private func setPicking(_ list: [EjectableDisk]?) {
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { picking = list }
+        withAnimation(Motion.standard) { picking = list }
     }
 
     private func eject(_ vols: [URL]) {
@@ -129,23 +129,23 @@ struct ControlsView: View {
         }
     }
 
-    private func tile(_ icon: String, _ title: String, tint: Color, on: Bool = false, action: @escaping () -> Void) -> some View {
+    private func tile(_ icon: String, _ title: String, tint: Color = .white, on: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) { tileLabel(icon, title, tint: tint, on: on) }
         .buttonStyle(.plain)
     }
 
     private func tileLabel(_ icon: String, _ title: String, tint: Color, on: Bool = false) -> some View {
-            VStack(spacing: 3) {
+            let onText: Color = tint == .red ? .white : .black
+            return VStack(spacing: 3) {
                 Image(systemName: icon).font(.system(size: 13.5, weight: .semibold))
-                    .foregroundColor(on ? .white : tint)
+                    .foregroundColor(on ? onText : tint)
                     .frame(height: 17)   // symbols differ in height: the names stay on one line
-                    .symbolEffect(.pulse, options: .repeating, isActive: on && icon == "stop.fill")
                 Text(title).font(.system(size: Self.tileFont, weight: .semibold)).monospacedDigit()
-                    .foregroundColor(.white.opacity(on ? 1 : 0.8)).lineLimit(1)
+                    .foregroundColor(on ? onText : .white.opacity(0.8)).lineLimit(1)
                     .minimumScaleFactor(0.7).padding(.horizontal, 2)   // for a passing status only: names must fit (LocalizationTests)
             }
             .frame(width: Self.tileWidth, height: 42)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(on ? tint.opacity(0.85) : Color.white.opacity(0.08)))
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(!on ? Color.white.opacity(0.08) : tint == .red ? .flatRed : .white.opacity(0.9)))
             .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
@@ -202,7 +202,7 @@ struct ControlsView: View {
             let done = vols.count - busy.count
             DispatchQueue.main.async {
                 NoticeCenter.shared.post(busy.isEmpty
-                    ? IslandNotice(icon: "eject.fill", tint: .green, title: String(localized: "已退出"), detail: String(localized: "\(done) 個磁碟，可以拔除了"), trailing: "✓")
+                    ? IslandNotice(icon: "eject.fill", tint: .flatGreen, title: String(localized: "已退出"), detail: String(localized: "\(done) 個磁碟，可以拔除了"), trailing: "✓")
                     : IslandNotice(icon: "exclamationmark.triangle.fill", tint: .orange, title: String(localized: "無法退出"),
                                    detail: String(localized: "\(busy.joined(separator: String(localized: "、"))) 使用中"), trailing: "!"), seconds: 3.5)
                 result(busy.isEmpty ? String(localized: "已退出 \(done) 個") : String(localized: "\(busy.count) 個使用中"))

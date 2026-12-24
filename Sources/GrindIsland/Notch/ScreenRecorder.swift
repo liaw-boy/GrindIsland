@@ -14,6 +14,7 @@ final class ScreenRecorder: ObservableObject {
     var recording: Bool { started != nil }
     /// Recording or still starting one (a file may already be open).
     var busy: Bool { capture != nil }
+    var starting: Bool { busy && !recording }
     private var pausedTotal: TimeInterval = 0
     private var pausedSince: Date?
 
@@ -23,11 +24,24 @@ final class ScreenRecorder: ObservableObject {
         return (pausedSince ?? now).timeIntervalSince(s) - pausedTotal
     }
 
-    private var capture: ScreenCapture?
+    @Published private var capture: ScreenCapture?
     private var ticker: Timer?
     private var file: URL?
+    private var stopAsked = false
+    private let makeCapture: () -> ScreenCapture
 
-    func toggle() { recording ? stop() : start() }
+    /// The setting may have been turned off meanwhile: ⌃⌥R / ⌃⌥P were kept only for this recording.
+    private let releaseKeys: () -> Void
+
+    /// The arguments are for tests.
+    init(makeCapture: @escaping () -> ScreenCapture = { ScreenCapture() },
+         releaseKeys: @escaping () -> Void = { if !AppSettings.shared.screenRecording { HotKeys.shared.applyTools(AppSettings.shared.toolHotkeys) } }) {
+        self.makeCapture = makeCapture
+        self.releaseKeys = releaseKeys
+    }
+
+    /// A second press while it is still starting stops it too.
+    func toggle() { busy ? stop() : start() }
 
     func togglePause() {
         guard recording, let c = capture else { return }
@@ -45,18 +59,25 @@ final class ScreenRecorder: ObservableObject {
         guard let screen = screen,
               let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID else { return }
         let out = Self.unused((folder ?? ScreenshotShelf.folder).appendingPathComponent(Self.fileName(at: Date())))
-        let c = ScreenCapture()
+        let c = makeCapture()
         capture = c
+        stopAsked = false
         file = out
         let options = ScreenCapture.Options(systemAudio: AppSettings.shared.recordSystemAudio,
                                             microphone: AppSettings.shared.recordMicrophone)
         c.start(displayID: id, scale: screen.backingScaleFactor, to: out, options: options, ready: { [weak self] ok in
             guard let self = self, self.capture === c else { return }
-            guard ok else { self.capture = nil; self.file = nil; Self.cannotRecord(); return }
+            guard ok else {
+                self.capture = nil; self.file = nil
+                self.releaseKeys()
+                Self.cannotRecord(writable: FileManager.default.isWritableFile(atPath: out.deletingLastPathComponent().path))
+                return
+            }
+            guard !self.stopAsked else { return }   // cancelled just as it began: `ended` follows
             self.started = Date()
             self.now = Date()
-            self.ticker = Timer.commonModeTimer(interval: 1, repeats: true) { [weak self] _ in self?.now = Date() }
-        }, ended: { [weak self] saved in self?.finished(saved: saved) })
+            self.ticker = Timer.commonModeTimer(interval: 1, repeats: true, tolerance: Timer.clockTolerance) { [weak self] _ in self?.now = Date() }
+        }, ended: { [weak self] outcome in self?.finished(outcome) })
     }
 
     /// `.screen`: the whole display under the pointer at once. `.pick`: macOS's own crosshair, drag an area or press
@@ -79,7 +100,7 @@ final class ScreenRecorder: ObservableObject {
         f.dateFormat = "yyyy-MM-dd HH.mm.ss"
         let out = Self.unused(ScreenshotShelf.folder.appendingPathComponent(String(localized: "截圖 \(f.string(from: Date())).png")))
         // The island closes first, so it is not in the way of the selection.
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) { NotchGeometry.all.allObjects.forEach { $0.isExpanded = false } }
+        withAnimation(Motion.close) { NotchGeometry.all.allObjects.forEach { $0.isExpanded = false } }
         // Whole screen: wait for the island to finish closing, so it is in the picture as it normally looks.
         DispatchQueue.main.asyncAfter(deadline: .now() + (kind == .screen ? 0.5 : 0.35)) {
             let p = Process()
@@ -90,39 +111,46 @@ final class ScreenRecorder: ObservableObject {
     }
 
     /// Stops and writes the movie (the notice follows once the file is closed).
-    func stop() { capture?.stop() }
+    func stop() { stopAsked = true; capture?.stop() }
 
     /// Stops and waits (blocking) until the file is closed: only for quitting.
     func stopAndWait(seconds: Double) {
         guard let c = capture else { return }
+        stopAsked = true
         let closed = DispatchSemaphore(value: 0)
         c.stop { closed.signal() }
         _ = closed.wait(timeout: .now() + seconds)
     }
 
-    private func finished(saved: Bool) {
+    private func finished(_ outcome: ScreenCapture.Outcome) {
         ticker?.invalidate(); ticker = nil
         capture = nil
         let wasRecording = started != nil
         started = nil
         paused = false; pausedSince = nil; pausedTotal = 0
-        if saved {
+        if outcome == .saved {
             NoticeCenter.shared.post(IslandNotice(icon: "record.circle", tint: .white, title: String(localized: "錄影已儲存"),
                                                   detail: file?.lastPathComponent ?? "", trailing: "✓"), seconds: 3)
-        } else if wasRecording {
+        } else if outcome == .partial {
+            NoticeCenter.shared.post(IslandNotice(icon: "exclamationmark.triangle.fill", tint: .orange, title: String(localized: "錄影中斷"),
+                                                  detail: String(localized: "中斷前的部分已儲存（磁碟空間不足？）"), trailing: "!"), seconds: 5)
+        } else if !wasRecording && stopAsked {   // stopped before it had begun: nothing was lost
+            NoticeCenter.shared.post(IslandNotice(icon: "record.circle", tint: .white, title: String(localized: "錄影已取消"),
+                                                  detail: "", trailing: ""), seconds: 2)
+        } else {
             // The writer failed on the way (disk full, display gone): the user must not think it was saved.
             NoticeCenter.shared.post(IslandNotice(icon: "exclamationmark.triangle.fill", tint: .orange, title: String(localized: "錄影未儲存"),
                                                   detail: String(localized: "寫入影片時發生錯誤（磁碟空間不足？）"), trailing: "!"), seconds: 5)
         }
         file = nil
-        // The setting may have been turned off mid-recording: ⌃⌥R / ⌃⌥P were kept only for this recording.
-        HotKeys.shared.applyTools(AppSettings.shared.toolHotkeys)
+        releaseKeys()
     }
 
-    /// Could not start: most likely no Screen Recording permission yet.
-    private static func cannotRecord() {
+    /// Could not start: the folder cannot be written to, else most likely no Screen Recording permission yet.
+    private static func cannotRecord(writable: Bool) {
         NoticeCenter.shared.post(IslandNotice(icon: "exclamationmark.triangle.fill", tint: .orange, title: String(localized: "無法錄影"),
-                                              detail: String(localized: "到「系統設定 › 隱私權與安全性 › 螢幕與系統錄音」允許 GrindIsland"), trailing: "!"), seconds: 5)
+                                              detail: writable ? String(localized: "到「系統設定 › 隱私權與安全性 › 螢幕與系統錄音」允許 GrindIsland")
+                                                                     : String(localized: "無法寫入截圖資料夾"), trailing: "!"), seconds: 5)
     }
 
     /// "螢幕錄影 2026-11-02 21.05.33.mov", like macOS names its own recordings.

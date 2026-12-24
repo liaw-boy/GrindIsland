@@ -21,6 +21,8 @@ struct FocusClock: Equatable {
     var pausedLeft: TimeInterval?
     var cycles = 0
 
+    /// Lit dots, in sets of four: the app runs for weeks, and one dot per cycle outgrew the page.
+    var dots: Int { cycles == 0 ? 0 : (cycles - 1) % 4 + 1 }
     var isRunning: Bool { endsAt != nil }
     var isActive: Bool { endsAt != nil || pausedLeft != nil }
     var phaseLength: TimeInterval { TimeInterval((phase == .focus ? preset.focus : preset.rest) * 60) }
@@ -70,10 +72,10 @@ final class FocusTimer: ObservableObject {
     @Published private(set) var clock = FocusClock()
     /// Ticks once a second while the timer is active, so views showing the time redraw.
     @Published private(set) var now = Date()
-    private var ticker: Timer?
+    private(set) var ticker: Timer?
 
-    static let focusTint = Color(red: 1.0, green: 0.45, blue: 0.35)
-    static let restTint = Color(red: 0.35, green: 0.8, blue: 1.0)
+    static let focusTint = Color(red: 0.91, green: 0.52, blue: 0.42)
+    static let restTint = Color.flatBlue
     var tint: Color { clock.phase == .focus ? Self.focusTint : Self.restTint }
 
     func start(_ p: FocusClock.Preset) { clock.start(p, at: Date()); run() }
@@ -86,7 +88,7 @@ final class FocusTimer: ObservableObject {
     private func run() {
         update()
         guard ticker == nil else { return }
-        ticker = Timer.commonModeTimer(interval: 1, repeats: true) { [weak self] _ in self?.fire() }
+        ticker = Timer.commonModeTimer(interval: 1, repeats: true, tolerance: Timer.clockTolerance) { [weak self] _ in self?.fire() }
     }
 
     private func fire() {
@@ -94,9 +96,9 @@ final class FocusTimer: ObservableObject {
             NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
             NoticeCenter.shared.post(ended == .focus
                 ? IslandNotice(icon: "cup.and.saucer.fill", tint: Self.restTint, title: String(localized: "專注完成"),
-                               detail: String(localized: "休息 \(clock.preset.rest) 分鐘・已完成 \(clock.cycles) 輪"), trailing: "☕︎")
+                               detail: String(localized: "休息 \(clock.preset.rest) 分鐘・已完成 \(clock.cycles) 輪"), trailing: "✓")
                 : IslandNotice(icon: "flame.fill", tint: Self.focusTint, title: String(localized: "休息結束"),
-                               detail: String(localized: "準備開始下一輪專注"), trailing: "↻"), seconds: 6)
+                               detail: String(localized: "準備開始下一輪專注"), trailing: "✓"), seconds: 6)
         }
         update()
     }
@@ -116,10 +118,10 @@ struct FocusRing: View {
     var body: some View {
         ZStack {
             Circle().stroke(tint.opacity(0.22), lineWidth: lineWidth)
-            Circle().trim(from: 0, to: max(0.001, progress))
+            Circle().trim(from: 0, to: progress)
                 .stroke(tint, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-                .animation(.linear(duration: 1), value: progress)
+                .opacity(progress > 0 ? 1 : 0)   // its round caps would leave a dot on an empty ring
         }
     }
 }
@@ -138,8 +140,8 @@ struct FocusTimerView: View {
                         .font(.system(size: 26, weight: .semibold, design: .rounded)).monospacedDigit()
                         .foregroundColor(.white)
                         .contentTransition(.numericText(countsDown: true))
-                        .animation(.snappy, value: Int(c.remaining(at: timer.now)))
-                    Text(!c.isActive ? "準備專注" : c.phase == .focus ? (c.isRunning ? "專注中" : "已暫停") : "休息中")
+                        .animation(Motion.standard, value: Int(c.remaining(at: timer.now)))
+                    Text(!c.isActive ? "準備專注" : !c.isRunning ? "已暫停" : c.phase == .focus ? "專注中" : "休息中")
                         .font(.system(size: 11, weight: .medium)).foregroundColor(timer.tint)
                 }
             }
@@ -157,29 +159,30 @@ struct FocusTimerView: View {
                                 .contentShape(Capsule())
                         }
                         .buttonStyle(.plain)
+                        .accessibilityAddTraits(on ? .isSelected : [])
                         .help("專注 \(p.focus) 分鐘・休息 \(p.rest) 分鐘")
                     }
                 }
                 HStack(spacing: 10) {
-                    control(c.isRunning ? "pause.fill" : "play.fill", big: true) {
+                    control(c.isRunning ? "pause.fill" : "play.fill", c.isRunning ? "暫停" : c.pausedLeft != nil ? "繼續" : "開始專注", big: true) {
                         if c.isRunning { timer.pause() } else if c.pausedLeft != nil { timer.resume() } else { timer.start(c.preset) }
                     }
-                    control("forward.end.fill") { timer.skip() }.disabled(!c.isActive).opacity(c.isActive ? 1 : 0.35)
-                    control("stop.fill") { timer.stop() }.disabled(!c.isActive).opacity(c.isActive ? 1 : 0.35)
+                    control("forward.end.fill", c.phase == .focus ? "跳到休息" : "跳過休息") { timer.skip() }.disabled(!c.isActive).opacity(c.isActive ? 1 : 0.35)
+                    control("stop.fill", "結束計時") { timer.stop() }.disabled(!c.isActive).opacity(c.isActive ? 1 : 0.35)
                 }
                 HStack(spacing: 4) {
-                    ForEach(0..<max(4, c.cycles), id: \.self) { i in
-                        Circle().fill(i < c.cycles ? FocusTimer.focusTint : Color.white.opacity(0.15)).frame(width: 7, height: 7)
+                    ForEach(0..<4, id: \.self) { i in
+                        Circle().fill(i < c.dots ? FocusTimer.focusTint : Color.white.opacity(0.15)).frame(width: 7, height: 7)
                     }
                     Text("已完成 \(c.cycles) 輪").font(.system(size: 11)).foregroundColor(.white.opacity(0.55)).padding(.leading, 4)
                 }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .animation(.spring(response: 0.35, dampingFraction: 0.8), value: c)
+        .animation(Motion.standard, value: c)
     }
 
-    private func control(_ icon: String, big: Bool = false, _ action: @escaping () -> Void) -> some View {
+    private func control(_ icon: String, _ name: LocalizedStringKey, big: Bool = false, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
                 .font(.system(size: big ? 15 : 12, weight: .bold))
@@ -190,5 +193,6 @@ struct FocusTimerView: View {
                 .contentTransition(.symbolEffect(.replace))
         }
         .buttonStyle(.plain)
+        .named(name)
     }
 }

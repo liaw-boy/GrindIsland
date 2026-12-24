@@ -23,6 +23,17 @@ final class TextGrabberTests: XCTestCase {
         XCTAssertEqual(TextGrabber.recognize(image("")), "")
     }
 
+    func testOnlyItsOwnLeftoverPicturesAreRemoved() throws {
+        let fm = FileManager.default, dir = fm.temporaryDirectory.appendingPathComponent("grabber-\(UUID().uuidString)")
+        let id = UUID().uuidString, kept = ["grindisland-text-.png", "grindisland-text-notes.png", "grindisland-text-\(id).pdf", "my-grindisland-text-\(id).png"]
+        let folder = "grindisland-text-\(UUID().uuidString).png"
+        try fm.createDirectory(at: dir.appendingPathComponent(folder), withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: dir) }
+        for name in kept + ["grindisland-text-\(id).png"] { try Data([1]).write(to: dir.appendingPathComponent(name)) }
+        TextGrabber.removeLeftovers(in: dir)
+        XCTAssertEqual(Set(try fm.contentsOfDirectory(atPath: dir.path)), Set(kept + [folder]))
+    }
+
     func testNotice() {
         XCTAssertEqual(TextGrabber.notice(for: "").tint, .orange)
         let n = TextGrabber.notice(for: "line one\nline two")

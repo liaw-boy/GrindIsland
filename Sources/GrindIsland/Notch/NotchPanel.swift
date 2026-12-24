@@ -106,7 +106,7 @@ public final class NotchPanel: NSPanel {
 
         setupEventMonitors()
 
-        // Re-apply screen / visibility when a preference changes, and poll for fullscreen apps.
+        // Re-apply screen / visibility when a preference changes, and watch for fullscreen apps.
         settingsObserver = AppSettings.shared.objectWillChange
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
@@ -122,7 +122,19 @@ public final class NotchPanel: NSPanel {
             DispatchQueue.main.async { self?.applyPlacement(); self?.applyVisibility() }
         }
         // A fullscreen app hides the menu bar, so the island steps aside too.
-        fullscreenTimer = Timer.commonModeTimer(interval: 1.0, repeats: true) { [weak self] _ in
+        // macOS says when the Space or the front app changes (looked at again once its animation is over); the slow
+        // timer is for an app that covers the screen without either.
+        let workspace = NSWorkspace.shared.notificationCenter
+        spaceObserver = workspace.publisher(for: NSWorkspace.activeSpaceDidChangeNotification)
+            .merge(with: workspace.publisher(for: NSWorkspace.didActivateApplicationNotification))
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                self?.applyVisibility()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                    if self?.fullscreenTimer != nil { self?.applyVisibility() }   // nil: this island was removed meanwhile
+                }
+            }
+        fullscreenTimer = Timer.commonModeTimer(interval: 5, repeats: true) { [weak self] _ in
             self?.applyVisibility()
         }
         // While expanded, watch the pointer; once it has stayed away for a few seconds the island collapses.
@@ -140,8 +152,18 @@ public final class NotchPanel: NSPanel {
     private var outsideSince: Date?
     /// Seconds the pointer may stay outside the expanded island before it collapses: short once the pointer has
     /// been on the island (it collapses as you leave), longer if it never was (opened from the menu, say).
-    private let collapseDelayAfterLeaving: TimeInterval = 0.35
-    private let collapseDelayIfNeverEntered: TimeInterval = 2.5
+    /// nil: no countdown, because the pointer is on the island, a menu is open or the add-event form is being filled in.
+    /// Once another app has taken the keyboard from the form (⌘-Tab), it counts down even under the pointer: the open
+    /// island would keep Esc and ⌥1–7 from that app. The typed text is safe in `EventDraft`. A form that has not got
+    /// the keyboard yet has lost nothing.
+    static func collapseDelay(menuOpen: Bool, formOpen: Bool, hasKeyboard: Bool, hadKeyboard: Bool,
+                              pointerInside: Bool, pointerEntered: Bool) -> TimeInterval? {
+        if menuOpen || (formOpen && hasKeyboard) { return nil }
+        if pointerInside && !(formOpen && hadKeyboard) { return nil }
+        return pointerEntered ? 0.35 : 2.5
+    }
+    private var hadKeyboard = false   // since the form opened
+    public override func becomeKey() { super.becomeKey(); hadKeyboard = true }
     private var pointerEntered = false
     /// A menu opened from the island (Taildrop targets, a file's context menu) sits outside it: while it is open the
     /// pointer is on the menu, not "gone", so the island stays.
@@ -162,20 +184,24 @@ public final class NotchPanel: NSPanel {
     }
 
     private func checkAutoCollapse() {
-        if menuOpen { outsideSince = nil; return }
         let screen = geom.screen
         let slack: CGFloat = 4
         let island = CGRect(x: screen.frame.midX - geom.expandedWidth / 2 - slack,
                             y: screen.frame.maxY - geom.topInset - geom.expandedHeight - slack,
                             width: geom.expandedWidth + 2 * slack, height: geom.expandedHeight + 2 * slack)
-        if island.contains(NSEvent.mouseLocation) { pointerEntered = true; outsideSince = nil; return }
+        let inside = island.contains(NSEvent.mouseLocation)
+        if inside { pointerEntered = true }
+        guard let delay = Self.collapseDelay(menuOpen: menuOpen, formOpen: acceptsKeyboard, hasKeyboard: isKeyWindow, hadKeyboard: hadKeyboard,
+                                             pointerInside: inside, pointerEntered: pointerEntered) else {
+            outsideSince = nil
+            return
+        }
 
         let since = outsideSince ?? Date()
         outsideSince = since
-        let delay = pointerEntered ? collapseDelayAfterLeaving : collapseDelayIfNeverEntered
         if Date().timeIntervalSince(since) >= delay {
             outsideSince = nil
-            withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) { geom.isExpanded = false }
+            withAnimation(Motion.close) { geom.isExpanded = false }
         }
     }
 
@@ -184,6 +210,7 @@ public final class NotchPanel: NSPanel {
 
     private var settingsObserver: AnyCancellable?
     private var fullscreenTimer: Timer?
+    private var spaceObserver: AnyCancellable?
     private var screenChangeObserver: NSObjectProtocol?
 
     /// Keeps the window centered at the top of the chosen display.
@@ -257,14 +284,15 @@ public final class NotchPanel: NSPanel {
     /// on the island needs it (e.g. a new calendar event).
     public var acceptsKeyboard = false {
         didSet {
+            hadKeyboard = false
             if acceptsKeyboard { makeKeyAndOrderFront(nil) } else if isKeyWindow { resignKey() }
         }
     }
     public override var canBecomeKey: Bool { acceptsKeyboard }
 
-    /// The add-event form needs typing: the open island (the one the form is on) takes the keyboard while it shows.
-    static func acceptKeyboard(_ on: Bool) {
-        for p in all where on ? p.geom.isExpanded : p.acceptsKeyboard { p.acceptsKeyboard = on }
+    /// The add-event form needs typing: the island it is on (no other display's) takes the keyboard while it shows.
+    static func acceptKeyboard(_ on: Bool, on geom: NotchGeometry) {
+        for p in all where p.geom === geom && p.acceptsKeyboard != on { p.acceptsKeyboard = on }
     }
 
     /// The main island plus one per other display when "顯示在" is "所有螢幕".
@@ -294,6 +322,7 @@ public final class NotchPanel: NSPanel {
         fullscreenTimer?.invalidate(); fullscreenTimer = nil
         collapseTimer?.invalidate(); collapseTimer = nil
         settingsObserver = nil
+        spaceObserver = nil
         expansionObserver = nil
         if let o = screenChangeObserver { NotificationCenter.default.removeObserver(o) }
         menuObservers.forEach { NotificationCenter.default.removeObserver($0) }
@@ -324,7 +353,7 @@ public final class NotchPanel: NSPanel {
         geom.requestedTab = Self.shelfTab
         if !geom.isExpanded {
             NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
-            withAnimation(.spring(response: 0.46, dampingFraction: 0.68)) { geom.isExpanded = true }
+            withAnimation(Motion.open) { geom.isExpanded = true }
         }
     }
     static let shelfTab = 4
@@ -345,7 +374,7 @@ public final class NotchPanel: NSPanel {
             let mouseLoc = NSEvent.mouseLocation
             if !self.frame.contains(mouseLoc) {
                 DispatchQueue.main.async {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
+                    withAnimation(Motion.close) {
                         self.geom.isExpanded = false
                     }
                 }
@@ -372,7 +401,7 @@ public final class NotchPanel: NSPanel {
 
             if !activeRect.contains(windowPoint) {
                 DispatchQueue.main.async {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
+                    withAnimation(Motion.close) {
                         self.geom.isExpanded = false
                     }
                 }
