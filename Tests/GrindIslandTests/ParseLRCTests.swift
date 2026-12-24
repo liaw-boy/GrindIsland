@@ -14,6 +14,24 @@ final class ParseLRCTests: XCTestCase {
         XCTAssertEqual(LyricService.parseLRC(lrc: "[00:01.00]a", translationLrc: huge).lines.map(\.translation), [nil])
     }
 
+    func testAByteOrderMarkDoesNotCostTheFirstLine() {
+        XCTAssertEqual(LyricService.parseLRC(lrc: "\u{FEFF}[00:01.00]first\n[00:02.00]second", translationLrc: nil).lines.map(\.text), ["first", "second"])
+    }
+
+    func testTheFilesOffsetMovesAllLines() {
+        func starts(_ head: String, _ translation: String? = nil) -> [Double] {
+            LyricService.parseLRC(lrc: head + "\n[00:10.00]a\n[00:20.00]b", translationLrc: translation).lines.map(\.startTime)
+        }
+        XCTAssertEqual(starts("[offset:+500]"), [9.5, 19.5], "positive: earlier")
+        XCTAssertEqual(starts("\u{FEFF}[Offset: -1500]\r"), [11.5, 21.5])
+        XCTAssertEqual(starts("[offset:0]"), [10, 20])
+        XCTAssertEqual(starts("[offset:99999999]"), [10, 20], "nonsense is ignored")
+        // The translation of a file with an offset carries the same times, with or without repeating the tag.
+        for t in ["[00:10.00]甲\n[00:20.00]乙", "[offset:2000]\n[00:10.00]甲\n[00:20.00]乙"] {
+            XCTAssertEqual(LyricService.parseLRC(lrc: "[offset:2000]\n[00:10.00]a\n[00:20.00]b", translationLrc: t).lines.map(\.translation), ["甲", "乙"])
+        }
+    }
+
     func testParsesTimesAndTexts() {
         let doc = LyricService.parseLRC(lrc: "[00:10.50]first line\n[00:15.00]second line", translationLrc: nil)
         XCTAssertEqual(doc.lines.map(\.text), ["first line", "second line"])

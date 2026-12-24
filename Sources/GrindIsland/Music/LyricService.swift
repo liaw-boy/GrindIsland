@@ -248,6 +248,8 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
         if let compact = compactLyrics, !compact.lines.isEmpty {
             let c = Self.locate(compact.lines, at: pos)
             if c.index != compactLineIndex { compactLineIndex = c.index }
+            // Only while paused: publishing it redraws the whole island (see `expanded` above).
+            if !MusicTracker.shared.isPlaying, c.progress != compactLineProgress { compactLineProgress = c.progress }
             let interlude = pos >= compact.lines[0].startTime && compact.lines[c.index].isInterlude(at: pos)
             if interlude != isInterlude { isInterlude = interlude }
         }
@@ -376,14 +378,19 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
     private func runChain(_ sources: [LyricSource], completion: @escaping (LyricPayload?) -> Void) {
         guard let first = sources.first else { completion(nil); return }
         first { [weak self] payload in
-            if let payload = payload,
-               let self = self,
-               !Self.parseLRC(lrc: payload.lrc, translationLrc: payload.translation).lines.isEmpty {
+            if let payload = payload.flatMap(Self.usable) {
                 completion(payload)
             } else {
                 self?.runChain(Array(sources.dropFirst()), completion: completion)
             }
         }
+    }
+
+    /// What is worth showing and keeping: nil without a single lyric line, and without a translation of absurd size.
+    static func usable(_ payload: LyricPayload) -> LyricPayload? {
+        guard !parseLRC(lrc: payload.lrc, translationLrc: nil).lines.isEmpty else { return nil }
+        let small = (payload.translation?.utf8.count ?? 0) <= maxLRCBytes
+        return LyricPayload(lrc: payload.lrc, translation: small ? payload.translation : nil)
     }
 
     private static func jsonRequest(_ url: URL, post form: [String: String]? = nil) -> URLRequest {
@@ -423,7 +430,7 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
         // POST is not rate limited the way the old GET search endpoint is.
         let form = ["s": query, "type": "1", "offset": "0", "limit": "6"]
 
-        URLSession.shared.dataTask(with: Self.jsonRequest(searchURL, post: form)) { data, _, _ in
+        LimitedDownload.start(Self.jsonRequest(searchURL, post: form), limit: Self.maxAnswerBytes) { data, _ in
             guard let data = data,
                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let result = json["result"] as? [String: Any],
@@ -434,7 +441,7 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
                 return
             }
 
-            URLSession.shared.dataTask(with: Self.jsonRequest(lyricURL)) { lrcData, _, _ in
+            LimitedDownload.start(Self.jsonRequest(lyricURL), limit: Self.maxAnswerBytes) { lrcData, _ in
                 guard let lrcData = lrcData,
                       let lrcJson = try? JSONSerialization.jsonObject(with: lrcData) as? [String: Any],
                       let lrcObj = lrcJson["lrc"] as? [String: Any],
@@ -444,8 +451,8 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
                 }
                 let transText = (lrcJson["tlyric"] as? [String: Any])?["lyric"] as? String
                 completion(LyricPayload(lrc: lrcText, translation: transText))
-            }.resume()
-        }.resume()
+            }
+        }
     }
 
     private func fetchLRCLIB(title: String, artist: String, duration: Double, requireCJK: Bool, completion: @escaping (LyricPayload?) -> Void) {
@@ -460,7 +467,7 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
         var request = URLRequest(url: url, timeoutInterval: 12)
         request.setValue("GrindIsland/1.0", forHTTPHeaderField: "User-Agent")
 
-        URLSession.shared.dataTask(with: request) { [weak self] data, _, _ in
+        LimitedDownload.start(request, limit: Self.maxAnswerBytes) { [weak self] data, _ in
             guard let self = self,
                   let data = data,
                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -471,7 +478,7 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
             // Reject an English translation for an Asian song.
             if requireCJK && !self.hasCJK(synced) { completion(nil); return }
             completion(LyricPayload(lrc: synced, translation: nil))
-        }.resume()
+        }
     }
 
     /// Fuzzy search: finds the entry whose length matches the track even when the title is written differently
@@ -484,7 +491,7 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
         var request = URLRequest(url: url, timeoutInterval: 12)
         request.setValue("GrindIsland/1.0", forHTTPHeaderField: "User-Agent")
 
-        URLSession.shared.dataTask(with: request) { [weak self] data, _, _ in
+        LimitedDownload.start(request, limit: Self.maxAnswerBytes) { [weak self] data, _ in
             guard let self = self,
                   let data = data,
                   let list = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
@@ -502,13 +509,13 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
                 return
             }
             completion(nil)
-        }.resume()
+        }
     }
 
     /// The leading time tags of one LRC line and its text: `[00:12.00][01:30.00]副歌` → ([12, 90], "副歌").
     /// Accepts `[mm:ss]`, `[mm:ss.x]`, `[mm:ss.xx]`, `[mm:ss.xxx]` (also `:` before the fraction); nil without a tag.
     static func timeTags(_ line: String) -> (times: [Double], text: String)? {
-        var rest = Substring(line)
+        var rest = line.drop { $0 == "\u{FEFF}" }   // a file's byte order mark is not text: it cost the first line
         var times: [Double] = []
         // ASCII digits only: `\d` would also take full-width ones, which Double() cannot read (lyrics come from the network).
         while let m = rest.prefixMatch(of: #/\[([0-9]{1,3}):([0-9]{1,2})(?:[.:]([0-9]{1,3}))?\]/#),
@@ -527,14 +534,24 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
     /// Real lyric files are a few KB and a few hundred lines; anything far bigger is broken or hostile
     /// (the translation match below compares every line with every translation).
     static let maxLRCBytes = 200_000, maxLRCLines = 2_000
+    /// One answer of a lyric service: a search lists about 20 songs with their whole lyrics.
+    static let maxAnswerBytes = 4_000_000
+
+    /// `[offset:+500]` in a file's head, in seconds: all its lines come that much earlier. nil when it has none.
+    private static func offset(_ lines: [String]) -> Double? {
+        lines.lazy.compactMap { $0.firstMatch(of: #/^\uFEFF?\[offset:\s*([+-]?[0-9]{1,5})\s*\]/#.ignoresCase()).flatMap { Double($0.1) } }
+            .first.map { $0 / 1000 }
+    }
 
     static func parseLRC(lrc: String, translationLrc: String?) -> LyricDoc {
         guard lrc.utf8.count <= maxLRCBytes else { return LyricDoc(lines: []) }
         let translationLrc = (translationLrc?.utf8.count ?? 0) <= maxLRCBytes ? translationLrc : nil
+        let lines = lrc.components(separatedBy: "\n"), translated = (translationLrc ?? "").components(separatedBy: "\n")
+        let early = offset(lines) ?? 0, translationEarly = offset(translated) ?? early   // the times are the same ones
         var rawLines: [(time: Double, text: String)] = []
-        for line in lrc.components(separatedBy: "\n") where rawLines.count < maxLRCLines {
+        for line in lines where rawLines.count < maxLRCLines {
             guard let (times, text) = timeTags(line), isLyricText(text) else { continue }
-            rawLines += times.prefix(maxLRCLines - rawLines.count).map { ($0, text) }
+            rawLines += times.prefix(maxLRCLines - rawLines.count).map { ($0 - early, text) }
         }
         // Files are not always in time order (and repeated choruses list several times on one line).
         rawLines.sort { $0.time < $1.time }
@@ -542,9 +559,9 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
         // Translation map: [timeSecs -> transText]. NetEase puts its notice in the translation too
         // ("(翻译水平有限 授权网易云音乐使用)"), so the same filters apply.
         var transMap: [Double: String] = [:]
-        for line in (translationLrc ?? "").components(separatedBy: "\n") where transMap.count < maxLRCLines {
+        for line in translated where transMap.count < maxLRCLines {
             guard let (times, text) = timeTags(line), isLyricText(text) else { continue }
-            for t in times.prefix(maxLRCLines - transMap.count) { transMap[t] = text }
+            for t in times.prefix(maxLRCLines - transMap.count) { transMap[t - translationEarly] = text }
         }
 
         // Bilingual files (many on LRCLIB) give the translation as a second line with the same time. Kept as two lines,

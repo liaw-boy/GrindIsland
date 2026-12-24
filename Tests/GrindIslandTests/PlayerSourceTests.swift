@@ -28,8 +28,10 @@ final class PlayerSourceTests: XCTestCase {
         XCTAssertTrue(gate.enqueue(), "a request during a running poll gets its own")
     }
 
+    private func line(_ s: String) -> String { s.replacingOccurrences(of: "|||", with: MusicTracker.separator) }
+
     func testParsesMusicLine() {
-        let r = MusicTracker.parseReading("Demo Song|||Demo Artist|||245.5|||12.25|||playing|||1|||0|||all", source: .music)
+        let r = MusicTracker.parseReading(line("Demo Song|||Demo Artist|||245.5|||12.25|||playing|||1|||0|||all"), source: .music)
         XCTAssertEqual(r?.title, "Demo Song")
         XCTAssertEqual(r?.duration, 245.5)
         XCTAssertEqual(r?.position, 12.25)
@@ -41,7 +43,7 @@ final class PlayerSourceTests: XCTestCase {
     }
 
     func testParsesSpotifyLineInMilliseconds() {
-        let r = MusicTracker.parseReading("Demo Song|||Demo Artist|||245500|||3.5|||paused|||-|||1|||true|||https://i.scdn.co/image/demo", source: .spotify)
+        let r = MusicTracker.parseReading(line("Demo Song|||Demo Artist|||245500|||3.5|||paused|||-|||1|||true|||https://i.scdn.co/image/demo"), source: .spotify)
         XCTAssertEqual(r?.duration, 245.5, "Spotify reports the duration in ms")
         XCTAssertEqual(r?.playing, false)
         XCTAssertEqual(r?.favorited, false)
@@ -51,16 +53,35 @@ final class PlayerSourceTests: XCTestCase {
     }
 
     func testDecimalCommaLocales() {
-        let r = MusicTracker.parseReading("Demo Song|||Demo Artist|||245,5|||12,25|||playing", source: .music)
+        let r = MusicTracker.parseReading(line("Demo Song|||Demo Artist|||245,5|||12,25|||playing|||0|||0|||off"), source: .music)
         XCTAssertEqual(r?.duration, 245.5)
         XCTAssertEqual(r?.position, 12.25)
         XCTAssertEqual(MusicTracker.number("garbage"), 0)
     }
 
+    /// Titles and lengths come from the file's tags: `Int()` of such a length crashed the app again at every launch.
+    func testHostileTagsAreOnlyText() {
+        for bad in ["inf", "-inf", "nan", "1e300", "-5", "1000001"] {
+            XCTAssertEqual(MusicTracker.number(bad), 0, bad)
+            let r = MusicTracker.parseReading(line("x|||y|||\(bad)|||\(bad)|||playing|||0|||0|||off"), source: .music)
+            XCTAssertEqual(r?.duration, 0, bad)
+            XCTAssertEqual(r?.position, 0, bad)
+        }
+        XCTAssertEqual(MusicTracker.parseReading(line("x|||y|||1e300|||1|||playing|||-|||0|||true|||"), source: .spotify)?.duration, 0)
+        // The old separator is part of the title; the new one inside a title shifts nothing.
+        let old = MusicTracker.parseReading("a|||b|||1e300" + line("|||Demo Artist|||200|||10|||playing|||0|||0|||off"), source: .music)
+        XCTAssertEqual(old?.duration, 200)
+        let new = MusicTracker.parseReading(line("a|||1e300|||1e300|||Demo Artist|||200|||10|||playing|||0|||0|||off"), source: .music)
+        XCTAssertEqual(new?.title, "a")
+        XCTAssertEqual(new?.duration, 200)
+        XCTAssertEqual(new?.position, 10)
+        XCTAssertEqual(new?.playing, true)
+    }
+
     func testIdleOrBrokenLinesAreNil() {
         XCTAssertNil(MusicTracker.parseReading("IDLE", source: .music))
         XCTAssertNil(MusicTracker.parseReading("", source: .spotify))
-        XCTAssertNil(MusicTracker.parseReading("a|||b|||c", source: .music))
+        XCTAssertNil(MusicTracker.parseReading(line("a|||b|||c"), source: .music))
     }
 
     func testPlayingPlayerWins() {
@@ -93,6 +114,13 @@ final class PlayerSourceTests: XCTestCase {
         live.duration = 0
         XCTAssertFalse(MusicTracker.isNewTrack(old, live), "length unknown for a moment")
         XCTAssertTrue(MusicTracker.isNewTrack(old, reading(true, "Other Song")))
+        // The other version, first reported without its length, is seen once the length is there.
+        let between = MusicTracker.track(from: live, after: old, changed: false)
+        XCTAssertEqual(between.duration, 200)
+        live.duration = 262
+        XCTAssertTrue(MusicTracker.isNewTrack(between, live))
+        live.duration = 0
+        XCTAssertEqual(MusicTracker.track(from: live, after: old, changed: true).duration, 0, "a new track has its own")
     }
 
     func testMissingSpotifyCoverDropsThePreviousSongsColour() {

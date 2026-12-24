@@ -171,6 +171,7 @@ public final class MusicTracker: ObservableObject, @unchecked Sendable {
     }
 
     private static let musicPollSource = """
+    set sep to character id 31
     if application "Music" is running then
         tell application "Music"
             set pState to player state as string
@@ -191,7 +192,7 @@ public final class MusicTracker: ObservableObject, @unchecked Sendable {
                 try
                     set rp to song repeat as string
                 end try
-                return tName & "|||" & tArtist & "|||" & tDur & "|||" & tPos & "|||" & pState & "|||" & fav & "|||" & sh & "|||" & rp
+                return tName & sep & tArtist & sep & tDur & sep & tPos & sep & pState & sep & fav & sep & sh & sep & rp
             end if
         end tell
     end if
@@ -200,6 +201,7 @@ public final class MusicTracker: ObservableObject, @unchecked Sendable {
 
     /// Same fields as Music's, plus the cover's web address (Spotify gives no image data). Duration is in ms.
     private static let spotifyPollSource = """
+    set sep to character id 31
     if application "Spotify" is running then
         tell application "Spotify"
             set pState to player state as string
@@ -218,7 +220,7 @@ public final class MusicTracker: ObservableObject, @unchecked Sendable {
                     set a to artwork url of t
                     if a is not missing value then set art to a
                 end try
-                return (name of t) & "|||" & (artist of t) & "|||" & (duration of t) & "|||" & player position & "|||" & pState & "|||-|||" & sh & "|||" & rp & "|||" & art
+                return (name of t) & sep & (artist of t) & sep & (duration of t) & sep & player position & sep & pState & sep & "-" & sep & sh & sep & rp & sep & art
             end if
         end tell
     end if
@@ -307,7 +309,7 @@ public final class MusicTracker: ObservableObject, @unchecked Sendable {
                 }
 
                 // No position here (it changes on every poll): read `livePosition()`.
-                let track = TrackInfo(title: r.title, artist: r.artist, duration: r.duration, isPlaying: r.playing)
+                let track = Self.track(from: r, after: self.currentTrack, changed: trackChanged)
                 if track != self.currentTrack { self.currentTrack = track }
 
                 if trackChanged || artChanged { self.artworkTries = 0 }
@@ -333,22 +335,33 @@ public final class MusicTracker: ObservableObject, @unchecked Sendable {
             || (old.duration > 0 && new.duration > 0 && abs(old.duration - new.duration) > 2)
     }
 
-    /// Parses a poll script's line ("title|||artist|||duration|||position|||state|||fav|||shuffle|||repeat[|||art]").
-    static func parseReading(_ result: String, source: PlayerSource) -> PlayerReading? {
-        let p = result.components(separatedBy: "|||")
-        guard p.count >= 5 else { return nil }
-        let spotify = source == .spotify
-        let duration = number(p[2]) / (spotify ? 1000 : 1)
-        let repeatValue: String? = p.count > 7 ? (spotify ? (p[7] == "true" ? "all" : "off") : repeatMode(p[7])) : nil
-        return PlayerReading(title: p[0], artist: p[1], duration: duration, position: number(p[3]),
-                             playing: p[4].lowercased() == "playing", favorited: !spotify && p.count > 5 && p[5] == "1",
-                             shuffle: p.count > 6 ? p[6] == "1" : nil, repeatMode: repeatValue,
-                             artworkURL: spotify && p.count > 8 && !p[8].isEmpty ? p[8] : nil)
+    /// The same track with its length missing for a moment keeps the length: forgotten, another version of the song
+    /// could never be told apart from it.
+    static func track(from r: PlayerReading, after old: TrackInfo, changed: Bool) -> TrackInfo {
+        TrackInfo(title: r.title, artist: r.artist, duration: !changed && r.duration == 0 ? old.duration : r.duration, isPlaying: r.playing)
     }
 
-    /// AppleScript writes reals with the system's decimal separator ("12,25" in many locales) and no grouping.
-    static func number(_ s: String) -> Double {
-        Double(s.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")) ?? 0
+    /// Between the fields of a poll script's line (`character id 31`, a control character no title has any use for).
+    static let separator = "\u{1F}"
+
+    /// Parses a poll script's line: title, artist, duration, position, state, fav, shuffle, repeat[, art].
+    static func parseReading(_ result: String, source: PlayerSource) -> PlayerReading? {
+        let spotify = source == .spotify, all = result.components(separatedBy: separator)
+        guard all.count >= (spotify ? 9 : 8) else { return nil }
+        // Counted from the end: whatever a title contains, it is never read as a number.
+        let p = Array(all.suffix(spotify ? 7 : 6))
+        return PlayerReading(title: all[0], artist: all[1..<(all.count - p.count)].joined(separator: " "),
+                             duration: number(p[0], per: spotify ? 1000 : 1), position: number(p[1]),
+                             playing: p[2].lowercased() == "playing", favorited: !spotify && p[3] == "1",
+                             shuffle: p[4] == "1", repeatMode: spotify ? (p[5] == "true" ? "all" : "off") : repeatMode(p[5]),
+                             artworkURL: spotify && !p[6].isEmpty ? p[6] : nil)
+    }
+
+    /// Seconds. AppleScript writes reals with the system's decimal separator ("12,25" in many locales) and no grouping.
+    /// Not a length a track can have ("inf", 1e300: they come from the file's tags): 0, unknown. `Int()` crashes on those.
+    static func number(_ s: String, per unit: Double = 1) -> Double {
+        let v = (Double(s.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")) ?? 0) / unit
+        return (0...1_000_000).contains(v) ? v : 0
     }
 
     /// The player to follow: the one playing; when both or neither play, stay with the current one.
@@ -469,6 +482,7 @@ public final class MusicTracker: ObservableObject, @unchecked Sendable {
         queue.async { [weak self] in
             let path = NSTemporaryDirectory() + "grindisland_artwork.bin"
             try? FileManager.default.removeItem(atPath: path)
+            defer { try? FileManager.default.removeItem(atPath: path) }
             // Writing the raw bytes to a file is the only reliable way to move artwork out of Music via AppleScript.
             let script = """
             tell application "Music"
@@ -519,17 +533,15 @@ public final class MusicTracker: ObservableObject, @unchecked Sendable {
         guard let wanted = artworkURL, let url = Self.allowedArtworkURL(wanted) else { clearArtwork(); return }
         var request = URLRequest(url: url, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 10)
         request.setValue("GrindIsland/1.0", forHTTPHeaderField: "User-Agent")
-        URLSession.shared.dataTask(with: request) { [weak self] data, response, _ in
-            // Also checks where a redirect ended up, and refuses an announced oversize file before decoding.
-            let http = response as? HTTPURLResponse
+        LimitedDownload.start(request, limit: 5_000_000, session: .shared) { [weak self] data, http in
+            // Also checks where a redirect ended up.
             let ok = http?.statusCode == 200 && http?.url.flatMap { Self.allowedArtworkURL($0.absoluteString) } != nil
-                && (http?.expectedContentLength ?? 0) < 5_000_000
-            let img = ok ? data.flatMap { $0.count < 5_000_000 ? NSImage(data: $0) : nil } : nil
+            let img = ok ? data.flatMap { NSImage(data: $0) } : nil
             DispatchQueue.main.async {
                 guard let self = self, self.source == .spotify, self.artworkURL == wanted else { return }   // the song moved on
                 if let img = img { self.show(artwork: img) } else { self.clearArtwork() }
             }
-        }.resume()
+        }
     }
 
     static func allowedArtworkURL(_ s: String) -> URL? {
