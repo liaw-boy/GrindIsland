@@ -18,6 +18,13 @@ final class FocusClockTests: XCTestCase {
         XCTAssertEqual(c.cycles, 1)
     }
 
+    func testTheShownClockTicksOnTime() throws {
+        let t = FocusTimer()
+        t.start(p)
+        defer { t.stop() }
+        XCTAssertLessThanOrEqual(try XCTUnwrap(t.ticker).tolerance, 0.02, "late ticks skip or hold a second")
+    }
+
     func testPauseKeepsTheTimeLeft() {
         var c = FocusClock()
         c.start(p, at: t0)

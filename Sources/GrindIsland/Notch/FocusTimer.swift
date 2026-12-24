@@ -72,7 +72,7 @@ final class FocusTimer: ObservableObject {
     @Published private(set) var clock = FocusClock()
     /// Ticks once a second while the timer is active, so views showing the time redraw.
     @Published private(set) var now = Date()
-    private var ticker: Timer?
+    private(set) var ticker: Timer?
 
     static let focusTint = Color(red: 0.91, green: 0.52, blue: 0.42)
     static let restTint = Color.flatBlue
@@ -88,7 +88,7 @@ final class FocusTimer: ObservableObject {
     private func run() {
         update()
         guard ticker == nil else { return }
-        ticker = Timer.commonModeTimer(interval: 1, repeats: true) { [weak self] _ in self?.fire() }
+        ticker = Timer.commonModeTimer(interval: 1, repeats: true, tolerance: Timer.clockTolerance) { [weak self] _ in self?.fire() }
     }
 
     private func fire() {
