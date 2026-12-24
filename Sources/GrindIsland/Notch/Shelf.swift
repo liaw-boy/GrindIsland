@@ -13,6 +13,8 @@ final class ShelfStore: ObservableObject {
         let added: Date
         var url: URL { URL(fileURLWithPath: path) }
         var name: String { url.lastPathComponent }
+        /// False while its disk is not connected.
+        var isHere: Bool { FileManager.default.fileExists(atPath: path) }
     }
 
     static let maxItems = 30
@@ -22,6 +24,7 @@ final class ShelfStore: ObservableObject {
     @Published private(set) var items: [Item] = []
     /// What 清空 took off, for a few seconds, so that one wrong click is not the end of the list.
     @Published private(set) var cleared: [Item] = []
+    private var clears = 0   // the last 清空, so that an earlier one's timer does not end this one's undo
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
@@ -51,7 +54,8 @@ final class ShelfStore: ObservableObject {
         items = []
         cleared = gone
         save()
-        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in if self?.cleared == gone { self?.cleared = [] } }
+        clears += 1
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self, clears] in if self?.clears == clears { self?.cleared = [] } }
     }
 
     /// Puts the cleared files back, behind anything added since.
@@ -61,16 +65,24 @@ final class ShelfStore: ObservableObject {
         save()
     }
 
-    /// Drops files that are gone or older than a day, and keeps at most `maxItems`.
-    static func pruned(_ items: [Item], now: Date) -> [Item] {
-        Array(items.filter { now.timeIntervalSince($0.added) < keepSeconds && FileManager.default.fileExists(atPath: $0.path) }
-            .prefix(maxItems))
+    /// Drops files that are gone or older than a day, and keeps at most `maxItems`. A file on a disk that is not
+    /// connected right now is not gone.
+    static func pruned(_ items: [Item], now: Date, exists: (String) -> Bool = FileManager.default.fileExists) -> [Item] {
+        Array(items.filter { item in
+            guard now.timeIntervalSince(item.added) < keepSeconds else { return false }
+            if exists(item.path) { return true }
+            let parts = item.path.split(separator: "/")
+            return parts.count > 2 && parts[0] == "Volumes" && !exists("/Volumes/\(parts[1])")
+        }
+        .prefix(maxItems))
     }
 
     private func save() { defaults.set(try? JSONEncoder().encode(items), forKey: Self.key) }
 
     func airDrop(_ items: [Item]) {
-        NSSharingService(named: .sendViaAirDrop)?.perform(withItems: items.map(\.url))
+        let here = items.filter(\.isHere)
+        guard !here.isEmpty else { return }
+        NSSharingService(named: .sendViaAirDrop)?.perform(withItems: here.map(\.url))
     }
 }
 
@@ -131,7 +143,7 @@ enum Taildrop {
 
 /// The expanded "暫存" page: drop files in, drag them out, double-click to open.
 struct ShelfView: View {
-    @ObservedObject private var shelf = ShelfStore.shared
+    @ObservedObject var shelf = ShelfStore.shared
     @State private var targeted = false
     @State private var hovered: String?
     @State private var tailTargets: [Taildrop.Target] = []
@@ -145,9 +157,7 @@ struct ShelfView: View {
                         .symbolEffect(.bounce, value: targeted)
                     Text(shelf.cleared.isEmpty ? "把檔案拖到這裡暫放，之後再拖出去用" : "已清空 \(shelf.cleared.count) 個檔案（原檔都還在）")
                         .font(.system(size: 12)).foregroundColor(.white.opacity(0.6))
-                    if !shelf.cleared.isEmpty {
-                        Button("復原") { withAnimation(Motion.standard) { shelf.undoClear() } }.buttonStyle(IslandButton())
-                    }
+                    undoButton
                 }
             } else {
                 HStack(alignment: .center, spacing: 0) {
@@ -160,6 +170,8 @@ struct ShelfView: View {
                         .padding(.horizontal, 22).padding(.vertical, 10)
                     }
                     .fadedRowEdges()
+                    // A file added right after 清空: the way back stays. Beside the column, which has no height to spare.
+                    undoButton.fixedSize().padding(.trailing, 10)
                     // A column inside the dashed frame with air above and below; with the 截圖 / 剪貼簿 switch under the
                     // page there is less height, so the buttons get a little smaller rather than touch the frame.
                     ViewThatFits(in: .vertical) {
@@ -192,6 +204,12 @@ struct ShelfView: View {
         }
     }
 
+    @ViewBuilder private var undoButton: some View {
+        if !shelf.cleared.isEmpty {
+            Button("復原") { withAnimation(Motion.standard) { shelf.undoClear() } }.buttonStyle(IslandButton())
+        }
+    }
+
     private func tile(_ item: ShelfStore.Item) -> some View {
         VStack(spacing: 4) {
             Image(nsImage: NSWorkspace.shared.icon(forFile: item.path))
@@ -200,6 +218,7 @@ struct ShelfView: View {
                 .lineLimit(1).truncationMode(.middle).frame(width: 66)
         }
         .frame(width: 70)
+        .opacity(item.isHere ? 1 : 0.5)
         .contentShape(Rectangle())
         // Hover: a ✕ in the corner removes just this file from the shelf (the file itself is untouched).
         .overlay(alignment: .topTrailing) {
@@ -256,7 +275,8 @@ struct ShelfView: View {
         }
     }
 
-    private func sendTail(_ items: [ShelfStore.Item], _ t: Taildrop.Target) {
+    private func sendTail(_ all: [ShelfStore.Item], _ t: Taildrop.Target) {
+        let items = all.filter(\.isHere)
         Taildrop.send(items.map(\.path), to: t) { ok in
             NoticeCenter.shared.post(IslandNotice(icon: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill",
                                                   tint: ok ? .flatGreen : .orange, title: "Taildrop",

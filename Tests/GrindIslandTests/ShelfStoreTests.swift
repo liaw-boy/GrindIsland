@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import GrindIsland
 
@@ -51,6 +52,53 @@ final class ShelfStoreTests: XCTestCase {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { over.fulfill() }
         wait(for: [over], timeout: 5)
         XCTAssertTrue(s.cleared.isEmpty)
+    }
+
+    func testClearingTheSameFilesAgainGetsItsOwnUndoTime() {
+        let s = ShelfStore(defaults: defaults)
+        s.add([file("a.txt")])
+        s.clear(undoFor: 0.1)
+        s.undoClear()
+        s.clear(undoFor: 60)
+        let first = expectation(description: "the first offer's time is over")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { first.fulfill() }
+        wait(for: [first], timeout: 5)
+        XCTAssertEqual(s.cleared.map(\.name), ["a.txt"])
+    }
+
+    func testFilesOnADisconnectedDiskStay() {
+        let now = Date()
+        let items = ["/Volumes/Demo/a.txt", "/Volumes/Other/b.txt", "/Users/demo/c.txt"].map { ShelfStore.Item(path: $0, added: now) }
+        let kept = ShelfStore.pruned(items, now: now) { $0 == "/Volumes/Other" }   // connected, but the file is gone
+        XCTAssertEqual(kept.map(\.name), ["a.txt"])
+        XCTAssertTrue(ShelfStore.pruned(items, now: now.addingTimeInterval(25 * 3600)) { _ in false }.isEmpty, "a day at most")
+    }
+
+    /// Real clicks: the offer is there whether the shelf is empty or got a new file meanwhile.
+    func testUndoIsOfferedAlsoAfterAddingAFile() throws {
+        let s = ShelfStore(defaults: defaults)
+        s.add([file("a.txt")])
+        s.clear(undoFor: 60)
+        s.add([file("b.txt")])
+        let host = NSHostingView(rootView: ShelfView(shelf: s).frame(width: 572, height: 100))
+        host.frame = NSRect(x: 0, y: 0, width: 572, height: 100)
+        let w = NSPanel(contentRect: host.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        w.isReleasedWhenClosed = false
+        w.contentView = host
+        w.alphaValue = 0   // never seen, but only a window that is "on screen" gets clicks
+        w.setFrameOrigin(NSPoint(x: -9000, y: -9000))
+        w.orderFrontRegardless()
+        defer { w.orderOut(nil); w.contentView = nil }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        // Along the row's middle, leftwards from the side column (its own buttons take the last 60 points).
+        for x in stride(from: 508.0, to: 400.0, by: -8) where !s.cleared.isEmpty {
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                w.sendEvent(try XCTUnwrap(NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: 50), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                             windowNumber: w.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)))
+            }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+        XCTAssertEqual(Set(s.items.map(\.name)), ["a.txt", "b.txt"])
     }
 }
 
