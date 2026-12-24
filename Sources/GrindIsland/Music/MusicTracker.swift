@@ -127,6 +127,12 @@ public final class MusicTracker: ObservableObject, @unchecked Sendable {
         songOffset = LyricOffsets.shared.set(0, title: currentTrack.title, artist: currentTrack.artist)
     }
 
+    func anchor(at position: Double, now: Double = CACurrentMediaTime()) {
+        anchorTime = now
+        anchorPosition = position
+        if !isPlaying { LyricService.shared.updateSync() }   // a seek while paused: the sync loop is at rest
+    }
+
     public func livePosition(forLyrics: Bool = false) -> Double {
         // The lyric lead applies while paused too, or pausing just before a line would step back to the previous one.
         let lead = forLyrics ? AppSettings.shared.lyricLead + songOffset : 0
@@ -303,9 +309,7 @@ public final class MusicTracker: ObservableObject, @unchecked Sendable {
                 // extrapolated clock disagrees with the player by more than 0.5s (seek).
                 let expectedPos = self.anchorPosition + (now - self.anchorTime)
                 if trackChanged || stateChanged || !r.playing || abs(r.position - expectedPos) > 0.5 {
-                    self.anchorTime = now
-                    self.anchorPosition = r.position
-                    if !r.playing { LyricService.shared.updateSync() }   // a seek while paused: the sync loop is at rest
+                    self.anchor(at: r.position, now: now)
                 }
 
                 // No position here (it changes on every poll): read `livePosition()`.

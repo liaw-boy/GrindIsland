@@ -36,10 +36,10 @@ final class LyricSyncTests: XCTestCase {
     }
 
     /// The closed island redrew a paused lyric line 30 times a second.
-    func testAPausedLineStandsStillButFollowsAnotherOffset() throws {
+    func testAPausedLineStandsStillButFollowsASeekAndAnotherOffset() throws {
         guard NSScreen.main != nil else { throw XCTSkip("no display") }
         let hadTrack = music.hasTrack, lead = AppSettings.shared.lyricLead
-        defer { music.hasTrack = hadTrack; AppSettings.shared.lyricLead = lead }
+        defer { music.hasTrack = hadTrack; AppSettings.shared.lyricLead = lead; music.anchor(at: 0) }
         AppSettings.shared.lyricLead = 0
         music.hasTrack = true
         load("[00:00.00]one\n[00:04.00]two")
@@ -58,6 +58,9 @@ final class LyricSyncTests: XCTestCase {
         AppSettings.shared.lyricLead = 1
         settled("the line follows") { lyrics.compactLineProgress > before + 0.1 }
         XCTAssertEqual(lyrics.compactLineProgress, lyrics.liveCompactProgress(forLine: 0), accuracy: 0.001)
+        music.anchor(at: 60)
+        settled("a seek while paused, to another line") { lyrics.compactLineIndex == 1 }
+        XCTAssertTrue(tickers(host).allSatisfy(\.paused))
     }
 
     func testLongTextTurnsPagesWithReduceMotion() {
