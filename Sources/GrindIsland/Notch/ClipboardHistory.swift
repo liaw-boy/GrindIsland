@@ -67,8 +67,8 @@ final class ClipboardHistory: ObservableObject {
         let old = items.first { $0.text == raw }
         var out = items.filter { $0.text != raw }
         out.insert(Item(text: raw, copied: now, pinned: old?.pinned ?? false), at: 0)
-        // Over the limit: drop the oldest unpinned ones.
-        while out.count > maxItems, let i = out.lastIndex(where: { !$0.pinned }) { out.remove(at: i) }
+        // Over the limit: drop the oldest unpinned ones, never the new one (one too many when all others are pinned).
+        while out.count > maxItems, let i = out.dropFirst().lastIndex(where: { !$0.pinned }) { out.remove(at: i) }
         return out
     }
 
