@@ -34,6 +34,43 @@ final class IslandPresenceTests: XCTestCase {
     }
 }
 
+/// Starts and stops nothing: the test says when it is ready and how it ends.
+private final class FakeCapture: ScreenCapture {
+    var ready: (Bool) -> Void = { _ in }, ended: (Outcome) -> Void = { _ in }, stops = 0
+    override func start(displayID: CGDirectDisplayID, scale: CGFloat, to url: URL, options: Options,
+                        ready: @escaping (Bool) -> Void, ended: @escaping (Outcome) -> Void) { self.ready = ready; self.ended = ended }
+    override func stop(closed: (() -> Void)? = nil) { stops += 1 }
+}
+
+final class RecordingStartTests: XCTestCase {
+    private var captures: [FakeCapture] = []
+    private lazy var recorder = ScreenRecorder { [unowned self] in captures.append(FakeCapture()); return captures.last! }
+
+    override func setUpWithError() throws {
+        try XCTSkipUnless(AppSettings.shared.screenRecording && !NSScreen.screens.isEmpty)
+        NoticeCenter.shared.dismiss()
+    }
+    override func tearDown() { NoticeCenter.shared.dismiss() }
+
+    func testASecondPressWhileStartingStops() {
+        recorder.toggle()
+        recorder.toggle()
+        XCTAssertEqual(captures.map(\.stops), [1])
+        captures[0].ended(.lost)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))   // notices are posted on the next turn
+        XCTAssertNil(NoticeCenter.shared.current, "stopped before it began: nothing was lost")
+        XCTAssertFalse(recorder.busy)
+    }
+
+    func testAFailureWhileStartingIsSaid() {
+        recorder.toggle()
+        captures[0].ended(.lost)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        XCTAssertEqual(NoticeCenter.shared.current?.title, "錄影未儲存")
+        XCTAssertFalse(recorder.busy)
+    }
+}
+
 final class ScreenRecorderTests: XCTestCase {
     func testRecordingRanksBelowMacNoticesAboveMusic() {
         XCTAssertEqual(NotchRootView.rank(macNotice: false, meeting: true, timerAlone: true, recording: true), 5)

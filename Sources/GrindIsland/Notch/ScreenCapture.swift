@@ -4,7 +4,7 @@ import ScreenCaptureKit
 /// Records one display with ScreenCaptureKit into a .mov: the picture, and optionally the Mac's own sound and the
 /// microphone (macOS 15+), each its own audio track. GrindIsland itself (the island) is left out of the picture and
 /// the sound. All writer work happens on `queue`, where ScreenCaptureKit delivers the samples.
-final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
+class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
     /// How a recording ended: `partial` = writing broke off (disk full, disk unplugged), what came before can be played.
     enum Outcome { case saved, partial, lost }
     struct Options: Equatable { var systemAudio: Bool; var microphone: Bool }
@@ -75,8 +75,7 @@ final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
                     config.showMouseClicks = true
                 }
 
-                let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
-                created = true
+                let writer = try AVAssetWriter(outputURL: url, fileType: .mov)   // makes no file yet
                 let video = AVAssetWriterInput(mediaType: .video, outputSettings: [
                     AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: size.width, AVVideoHeightKey: size.height])
                 video.expectsMediaDataInRealTime = true
@@ -98,6 +97,7 @@ final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
                 if #available(macOS 15.0, *), mic != nil { try stream.addStreamOutput(self, type: .microphone, sampleHandlerQueue: queue) }
 
                 try begin(writer, video: video, sound: sound, mic: mic)
+                created = true
                 try await stream.startCapture()
                 let stopNow: Bool = queue.sync { self.stream = stream; return self.stopRequested }
                 // Stopped (quitting) while starting: close the empty file now; `ended` reports it, no `ready`.
@@ -120,15 +120,23 @@ final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
 
     func onEnd(_ ended: @escaping (Outcome) -> Void) { queue.sync { self.ended = ended } }
 
-    /// Opens the movie: from here on samples are written (apart from `start` so tests need no screen).
+    /// Opens the movie: from here on samples are written (apart from `start` so tests need no screen). If it throws, it
+    /// leaves no file of its own behind and any other file alone.
     func begin(_ writer: AVAssetWriter, video: AVAssetWriterInput, sound: AVAssetWriterInput? = nil, mic: AVAssetWriterInput? = nil) throws {
+        let taken = FileManager.default.fileExists(atPath: writer.outputURL.path)
         try queue.sync {
             self.writer = writer; self.video = video; self.sound = sound; self.mic = mic
             self.sessionStarted = false; self.finishing = false; self.fileClosed = false; self.broken = false; self.stoppedAt = nil; self.audioSince = nil; self.videoSince = nil
             self.pausedAt = nil; self.resumedAt = nil; self.offset = .zero
             // The file is made playable every 10 s, so a full disk, a crash or a power cut costs seconds, not the movie.
             writer.movieFragmentInterval = CMTime(value: 10, timescale: 1)
-            guard writer.startWriting() else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
+            guard writer.startWriting() else {
+                let error = writer.error ?? CocoaError(.fileWriteUnknown)
+                // Somebody else's file may also have appeared since the look above: the writer says so.
+                if !taken, (error as? AVError)?.code != .fileAlreadyExists { try? FileManager.default.removeItem(at: writer.outputURL) }
+                self.writer = nil
+                throw error
+            }
         }
     }
 
@@ -223,8 +231,9 @@ final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
                 let t = sample.presentationTimeStamp
                 if videoSince == nil { videoSince = t }
                 if sound != nil, !Self.readyToStart(frame: t, audioSince: audioSince, videoSince: videoSince ?? t) { return }
-                writer.startSession(atSourceTime: sample.presentationTimeStamp)
+                writer.startSession(atSourceTime: t)
                 sessionStarted = true
+                lastFrame = t   // even if this frame cannot be written: the session must not end before it started
             }
             if let v = video, v.isReadyForMoreMediaData, v.append(sample) { lastFrame = sample.presentationTimeStamp }
         default:

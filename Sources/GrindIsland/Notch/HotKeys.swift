@@ -97,7 +97,7 @@ final class HotKeys {
         case ID.text.rawValue:
             TextGrabber.shared.grab()
         case ID.record.rawValue:
-            if AppSettings.shared.screenRecording || ScreenRecorder.shared.recording { ScreenRecorder.shared.toggle() }
+            if AppSettings.shared.screenRecording || ScreenRecorder.shared.busy { ScreenRecorder.shared.toggle() }
         case ID.pause.rawValue:
             ScreenRecorder.shared.togglePause()   // does nothing when not recording
         case ID.close.rawValue:

@@ -148,6 +148,12 @@ final class ScreenCaptureTests: XCTestCase {
         XCTAssertThrowsError(try open(at: dir.appendingPathComponent("missing/movie.mov")))
     }
 
+    func testAFileSomebodyElseMadeUnderTheSameNameStays() throws {
+        try Data("not ours".utf8).write(to: movie)
+        XCTAssertThrowsError(try open())
+        XCTAssertEqual(try? Data(contentsOf: movie), Data("not ours".utf8))
+    }
+
     private func hdiutil(_ arguments: [String]) -> Bool {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")

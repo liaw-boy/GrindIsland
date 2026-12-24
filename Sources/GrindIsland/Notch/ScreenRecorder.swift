@@ -26,8 +26,14 @@ final class ScreenRecorder: ObservableObject {
     private var capture: ScreenCapture?
     private var ticker: Timer?
     private var file: URL?
+    private var stopAsked = false
+    private let makeCapture: () -> ScreenCapture
 
-    func toggle() { recording ? stop() : start() }
+    /// `makeCapture` is for tests.
+    init(makeCapture: @escaping () -> ScreenCapture = { ScreenCapture() }) { self.makeCapture = makeCapture }
+
+    /// A second press while it is still starting stops it too.
+    func toggle() { busy ? stop() : start() }
 
     func togglePause() {
         guard recording, let c = capture else { return }
@@ -45,8 +51,9 @@ final class ScreenRecorder: ObservableObject {
         guard let screen = screen,
               let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID else { return }
         let out = Self.unused((folder ?? ScreenshotShelf.folder).appendingPathComponent(Self.fileName(at: Date())))
-        let c = ScreenCapture()
+        let c = makeCapture()
         capture = c
+        stopAsked = false
         file = out
         let options = ScreenCapture.Options(systemAudio: AppSettings.shared.recordSystemAudio,
                                             microphone: AppSettings.shared.recordMicrophone)
@@ -59,7 +66,7 @@ final class ScreenRecorder: ObservableObject {
             }
             self.started = Date()
             self.now = Date()
-            self.ticker = Timer.commonModeTimer(interval: 1, repeats: true) { [weak self] _ in self?.now = Date() }
+            self.ticker = Timer.commonModeTimer(interval: 1, repeats: true, tolerance: Timer.clockTolerance) { [weak self] _ in self?.now = Date() }
         }, ended: { [weak self] outcome in self?.finished(outcome) })
     }
 
@@ -94,11 +101,12 @@ final class ScreenRecorder: ObservableObject {
     }
 
     /// Stops and writes the movie (the notice follows once the file is closed).
-    func stop() { capture?.stop() }
+    func stop() { stopAsked = true; capture?.stop() }
 
     /// Stops and waits (blocking) until the file is closed: only for quitting.
     func stopAndWait(seconds: Double) {
         guard let c = capture else { return }
+        stopAsked = true
         let closed = DispatchSemaphore(value: 0)
         c.stop { closed.signal() }
         _ = closed.wait(timeout: .now() + seconds)
@@ -116,14 +124,14 @@ final class ScreenRecorder: ObservableObject {
         } else if outcome == .partial {
             NoticeCenter.shared.post(IslandNotice(icon: "exclamationmark.triangle.fill", tint: .orange, title: String(localized: "錄影中斷"),
                                                   detail: String(localized: "中斷前的部分已儲存（磁碟空間不足？）"), trailing: "!"), seconds: 5)
-        } else if wasRecording {
+        } else if wasRecording || !stopAsked {   // stopped before it had begun: nothing was lost
             // The writer failed on the way (disk full, display gone): the user must not think it was saved.
             NoticeCenter.shared.post(IslandNotice(icon: "exclamationmark.triangle.fill", tint: .orange, title: String(localized: "錄影未儲存"),
                                                   detail: String(localized: "寫入影片時發生錯誤（磁碟空間不足？）"), trailing: "!"), seconds: 5)
         }
         file = nil
         // The setting may have been turned off mid-recording: ⌃⌥R / ⌃⌥P were kept only for this recording.
-        HotKeys.shared.applyTools(AppSettings.shared.toolHotkeys)
+        if !AppSettings.shared.screenRecording { HotKeys.shared.applyTools(AppSettings.shared.toolHotkeys) }
     }
 
     /// Could not start: the folder cannot be written to, else most likely no Screen Recording permission yet.
