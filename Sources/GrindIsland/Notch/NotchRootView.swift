@@ -640,8 +640,7 @@ public struct NotchRootView: View {
                         .font(.system(size: 11.5, weight: .medium)).foregroundColor(.white).lineLimit(1)
                 }
             } else if lyricService.isInterlude {
-                InterludeDots(tint: tint, paused: !musicTracker.isPlaying,
-                              progress: { musicTracker.isPlaying ? lyricService.liveInterludeProgress() : lyricService.interludeProgress })
+                InterludeDots(tint: tint, paused: !musicTracker.isPlaying, progress: { lyricService.liveInterludeProgress() })
             } else if lyricService.isIntro, lyricService.compactLyrics?.lines.isEmpty == false {
                 // Intro: no lyric yet, so just the song title.
                 Text(musicTracker.currentTrack.title)

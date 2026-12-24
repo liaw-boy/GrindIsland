@@ -518,14 +518,16 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
         }
     }
 
+    /// ASCII digits only: `\d` would also take full-width ones, which Double() cannot read (lyrics come from the network).
+    private static let timeTag = #/\[([0-9]{1,3}):([0-9]{1,2})(?:[.:]([0-9]{1,3}))?\]/#   // once: building it is slow
+
     /// The leading time tags of one LRC line and its text: `[00:12.00][01:30.00]副歌` → ([12, 90], "副歌").
     /// Accepts `[mm:ss]`, `[mm:ss.x]`, `[mm:ss.xx]`, `[mm:ss.xxx]` (also `:` before the fraction); nil without a tag.
     static func timeTags(_ line: String) -> (times: [Double], text: String)? {
         var rest = line.drop { $0 == "\u{FEFF}" }   // a file's byte order mark is not text: it cost the first line
         var times: [Double] = []
-        // ASCII digits only: `\d` would also take full-width ones, which Double() cannot read (lyrics come from the network).
         while rest.first == "[",   // blank and other lines without the cost of the expression
-              let m = rest.prefixMatch(of: #/\[([0-9]{1,3}):([0-9]{1,2})(?:[.:]([0-9]{1,3}))?\]/#),
+              let m = rest.prefixMatch(of: timeTag),
               let min = Double(m.1), let sec = Double(m.2) {
             let frac = m.3.flatMap { f in Double(f).map { $0 / pow(10, Double(f.count)) } } ?? 0
             times.append(min * 60 + sec + frac)
