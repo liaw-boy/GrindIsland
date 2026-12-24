@@ -25,6 +25,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         // Drop cached lyrics of songs that were not played for a while.
         LyricCache.shared.purgeExpired(days: LyricCache.retentionDays)
         TextGrabber.removeLeftovers()
+        LimitedDownload.forgetOldRequests()
 
         // 2. Start Core Background Trackers
         // `--simulate-idle` never starts the music tracker, to check the "nothing playing" state.

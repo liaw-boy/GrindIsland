@@ -3,7 +3,18 @@ import Foundation
 /// A download into memory that is stopped as soon as it passes its limit, whatever the server announced.
 final class LimitedDownload: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     /// For the lyric services: keeps no addresses (they carry title and artist), answers or cookies on disk. (`var` for tests.)
-    static var privately = URLSession(configuration: .ephemeral)
+    static var privately: URLSession = {
+        let c = URLSessionConfiguration.ephemeral
+        c.timeoutIntervalForResource = 30   // in all: a request's own limit starts again with every byte
+        return URLSession(configuration: c)
+    }()
+
+    /// Earlier versions asked through `URLSession.shared`, which may have left those addresses in the app's cache on disk.
+    static func forgetOldRequests(cache: URLCache = .shared, defaults: UserDefaults = .standard) {
+        guard !defaults.bool(forKey: "oldRequestsForgotten") else { return }
+        cache.removeAllCachedResponses()
+        defaults.set(true, forKey: "oldRequestsForgotten")
+    }
 
     private let limit: Int
     private let completion: (Data?, HTTPURLResponse?) -> Void

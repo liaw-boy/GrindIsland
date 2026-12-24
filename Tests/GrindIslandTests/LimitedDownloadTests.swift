@@ -64,6 +64,27 @@ final class LimitedDownloadTests: XCTestCase {
         XCTAssertEqual(LimitedDownload.privately.configuration.urlCache?.diskCapacity ?? 0, 0)
     }
 
+    func testALyricRequestHasALimitInAll() {
+        XCTAssertEqual(LimitedDownload.privately.configuration.timeoutIntervalForResource, 30)
+    }
+
+    func testOldAddressesAreForgottenOnce() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cache-\(UUID().uuidString)"), suite = "cache-test-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite)), cache = URLCache(memoryCapacity: 100_000, diskCapacity: 1_000_000, directory: dir)
+        defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: dir) }
+        let request = URLRequest(url: URL(string: "https://example.com/search?q=demo")!)
+        func remember() {
+            cache.storeCachedResponse(CachedURLResponse(response: HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, data: Data([1])), for: request)
+        }
+        remember()
+        XCTAssertNotNil(cache.cachedResponse(for: request), "precondition")
+        LimitedDownload.forgetOldRequests(cache: cache, defaults: defaults)
+        XCTAssertNil(cache.cachedResponse(for: request))
+        remember()
+        LimitedDownload.forgetOldRequests(cache: cache, defaults: defaults)
+        XCTAssertNotNil(cache.cachedResponse(for: request), "only once")
+    }
+
     func testAHugeTranslationIsNotKept() {
         let huge = String(repeating: "[00:01.00]x\n", count: 20_000)
         XCTAssertEqual(LyricService.usable(.init(lrc: "[00:01.00]a", translation: huge)), .init(lrc: "[00:01.00]a", translation: nil))
