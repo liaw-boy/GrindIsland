@@ -94,7 +94,11 @@ final class LyricSyncTests: XCTestCase {
         w.contentView = host
         defer { w.contentView = nil }
         settled("5 frames a second") { tickers(host).map(\.fps) == [5] }
-        XCTAssertEqual(tickers(host).first?.link?.preferredFrameRateRange.maximum, 5, "also the running link")
+        let ticker = try XCTUnwrap(tickers(host).first)
+        ticker.fps = 30
+        XCTAssertEqual(ticker.link?.preferredFrameRateRange.maximum, 30, "a new rate reaches the running link")
+        ticker.fps = 5
+        XCTAssertEqual(ticker.link?.preferredFrameRateRange.maximum, 5)
         XCTAssertEqual(tickers(host).first?.paused, false, "the pages still turn")
         // Scrolls on until its beginning comes round, so nothing jumps.
         XCTAssertEqual(FlowingKaraokeView.untilTheBeginning(elapsed: 0.5, travel: 340), 0, "has not left it yet")
