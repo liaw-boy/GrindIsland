@@ -106,7 +106,7 @@ public final class NotchPanel: NSPanel {
 
         setupEventMonitors()
 
-        // Re-apply screen / visibility when a preference changes, and poll for fullscreen apps.
+        // Re-apply screen / visibility when a preference changes, and watch for fullscreen apps.
         settingsObserver = AppSettings.shared.objectWillChange
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
@@ -122,7 +122,19 @@ public final class NotchPanel: NSPanel {
             DispatchQueue.main.async { self?.applyPlacement(); self?.applyVisibility() }
         }
         // A fullscreen app hides the menu bar, so the island steps aside too.
-        fullscreenTimer = Timer.commonModeTimer(interval: 1.0, repeats: true) { [weak self] _ in
+        // macOS says when the Space or the front app changes (looked at again once its animation is over); the slow
+        // timer is for an app that covers the screen without either.
+        let workspace = NSWorkspace.shared.notificationCenter
+        spaceObserver = workspace.publisher(for: NSWorkspace.activeSpaceDidChangeNotification)
+            .merge(with: workspace.publisher(for: NSWorkspace.didActivateApplicationNotification))
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                self?.applyVisibility()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                    if self?.fullscreenTimer != nil { self?.applyVisibility() }   // nil: this island was removed meanwhile
+                }
+            }
+        fullscreenTimer = Timer.commonModeTimer(interval: 5, repeats: true) { [weak self] _ in
             self?.applyVisibility()
         }
         // While expanded, watch the pointer; once it has stayed away for a few seconds the island collapses.
@@ -189,6 +201,7 @@ public final class NotchPanel: NSPanel {
 
     private var settingsObserver: AnyCancellable?
     private var fullscreenTimer: Timer?
+    private var spaceObserver: AnyCancellable?
     private var screenChangeObserver: NSObjectProtocol?
 
     /// Keeps the window centered at the top of the chosen display.
@@ -299,6 +312,7 @@ public final class NotchPanel: NSPanel {
         fullscreenTimer?.invalidate(); fullscreenTimer = nil
         collapseTimer?.invalidate(); collapseTimer = nil
         settingsObserver = nil
+        spaceObserver = nil
         expansionObserver = nil
         if let o = screenChangeObserver { NotificationCenter.default.removeObserver(o) }
         menuObservers.forEach { NotificationCenter.default.removeObserver($0) }

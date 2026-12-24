@@ -236,11 +236,12 @@ public final class MusicTracker: ObservableObject, @unchecked Sendable {
         return result ?? "IDLE"
     }
 
-    /// Whether this timer tick asks the players. Nothing playing and nobody looking: every 4th tick (2 s) is enough,
+    /// Whether this timer tick asks the players. Playing with the island closed: once a second, which only a seek made
+    /// in the player waits for. Nothing playing and nobody looking: every 4th tick (2 s) is enough,
     /// as both players announce play, pause and track changes themselves. After 1-2 empty answers it goes back to
     /// the full pace, so a player that quit is confirmed gone quickly.
     static func shouldPoll(tick: Int, playing: Bool, expanded: Bool, idleStreak: Int) -> Bool {
-        playing || expanded || (1...2).contains(idleStreak) || tick % 4 == 0
+        expanded || (1...2).contains(idleStreak) || tick % (playing ? 2 : 4) == 0
     }
 
     public func poll() {

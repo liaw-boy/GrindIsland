@@ -45,24 +45,46 @@ final class BrightnessMonitor {
         guard on else { return }
         display = readDisplay()   // a fresh baseline: changes made while off are not announced
         keyboard = readKeyboard()
-        // shortcut: sampling 5×/s (two tiny reads); switch to a change callback if a public one ever appears.
-        timer = Timer.commonModeTimer(interval: 0.2, repeats: true) { [weak self] _ in self?.sample() }
+        run(every: Self.restInterval)
+    }
+
+    // shortcut: sampling (two tiny reads); switch to a change callback if a public one ever appears.
+    // Twice a second finds a change; five times a second while it goes on, so the bar follows the key.
+    static let restInterval = 0.5, activeInterval = 0.2
+    static func interval(sinceChange s: TimeInterval) -> TimeInterval { s < 2 ? activeInterval : restInterval }
+    private var lastChange = Date.distantPast
+
+    private func run(every interval: TimeInterval) {
+        timer?.invalidate()
+        timer = Timer.commonModeTimer(interval: interval, repeats: true) { [weak self] _ in self?.sample() }
+    }
+
+    /// At rest more time passes between two samples, so automatic brightness drifts further while the user types:
+    /// a small step only starts the faster sampling, which then tells the two apart.
+    static func isAnnounced(change: Float, interval: TimeInterval) -> Bool { interval <= activeInterval || change >= 0.05 }
+
+    private func changed(from old: Float?, to now: Float, idle: Double) -> Bool {
+        guard let old = old, Self.isUserChange(old: old, new: now, secondsSinceInput: idle) else { return false }
+        lastChange = Date()
+        return Self.isAnnounced(change: abs(now - old), interval: timer?.timeInterval ?? Self.restInterval)
     }
 
     private func sample() {
         let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: Self.anyInput)
         if let now = readDisplay() {
-            if let old = display, Self.isUserChange(old: old, new: now, secondsSinceInput: idle) {
+            if changed(from: display, to: now, idle: idle) {
                 NoticeCenter.shared.post(Self.notice(level: now, keyboard: false), seconds: 1.6)
             }
             display = now
         }
         if let now = readKeyboard() {
-            if let old = keyboard, Self.isUserChange(old: old, new: now, secondsSinceInput: idle) {
+            if changed(from: keyboard, to: now, idle: idle) {
                 NoticeCenter.shared.post(Self.notice(level: now, keyboard: true), seconds: 1.6)
             }
             keyboard = now
         }
+        let wanted = Self.interval(sinceChange: Date().timeIntervalSince(lastChange))
+        if timer?.timeInterval != wanted { run(every: wanted) }
     }
 
     // MARK: Used by MediaKeys (the brightness keys handled by us)

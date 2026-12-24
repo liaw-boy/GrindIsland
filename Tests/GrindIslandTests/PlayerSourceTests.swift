@@ -11,7 +11,8 @@ final class PlayerSourceTests: XCTestCase {
         func polls(playing: Bool = false, expanded: Bool = false, idleStreak: Int = 0) -> Int {
             (1...8).filter { MusicTracker.shouldPoll(tick: $0, playing: playing, expanded: expanded, idleStreak: idleStreak) }.count
         }
-        XCTAssertEqual(polls(playing: true), 8)
+        XCTAssertEqual(polls(playing: true), 4, "closed: once a second")
+        XCTAssertEqual(polls(playing: true, expanded: true), 8)
         XCTAssertEqual(polls(expanded: true), 8)
         XCTAssertEqual(polls(), 2, "paused: every 2 s")
         XCTAssertEqual(polls(idleStreak: 1), 8, "a player that just went away is confirmed at full pace")
