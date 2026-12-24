@@ -25,7 +25,9 @@ final class SystemEventsTests: XCTestCase {
     }
 
     func testShortDropsInARowAreNotAnnounced() {
-        let center = NoticeCenter.shared
+        let center = NoticeCenter.shared, settings = AppSettings.shared, before = settings.systemNotices
+        settings.systemNotices = true   // off, nothing is announced anyway
+        defer { settings.systemNotices = before }
         center.dismiss()
         let events = SystemEvents()
         let on = Net(online: true, kind: "Wi-Fi"), off = Net(online: false, kind: "Wi-Fi")
