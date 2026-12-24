@@ -121,7 +121,6 @@ struct FocusRing: View {
             Circle().trim(from: 0, to: max(0.001, progress))
                 .stroke(tint, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-                .animation(.linear(duration: 1), value: progress)
         }
     }
 }

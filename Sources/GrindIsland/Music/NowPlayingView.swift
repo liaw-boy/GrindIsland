@@ -189,7 +189,7 @@ struct NowPlayingView: View {
     }
 
     private var progressBar: some View {
-        TimelineView(.animation(minimumInterval: 0.1)) { _ in
+        FrameTimeline(fps: 5) { _ in   // also while paused: a seek then changes the position without redrawing this view
             let duration = music.currentTrack.duration
             let pos = music.livePosition()
             let fraction = dragFraction ?? (duration > 0 ? min(max(pos / duration, 0), 1) : 0)

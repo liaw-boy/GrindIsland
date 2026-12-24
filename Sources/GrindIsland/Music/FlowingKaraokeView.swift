@@ -98,9 +98,9 @@ public struct FlowingKaraokeView: View {
                 .opacity(0)
                 .frame(maxWidth: .infinity)
                 .overlay(alignment: .leading) {
-                    TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in   // 30 fps: the sweep looks the same, half the work
+                    FrameTimeline(fps: 30, paused: progressProvider == nil && !overflows) { now in   // 30 fps: the sweep looks the same as at 120
                         let p = progressProvider?() ?? progress
-                        let elapsed = timeline.date.timeIntervalSince(startDate)
+                        let elapsed = now.timeIntervalSince(startDate)
                         let travel = textW + marqueeGap
                         let shift = CGFloat(max(elapsed - Self.marqueeDelay, 0) * Self.marqueeSpeed)
                             .truncatingRemainder(dividingBy: max(travel, 1))

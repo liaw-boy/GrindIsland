@@ -422,11 +422,10 @@ public struct NotchRootView: View {
         .frame(width: 30, height: 30)
     }
 
+    /// No rolling digits: a roll lasts most of a second, so the app would be drawing for the whole session (5% CPU).
     private var timerTrailing: some View {
         Text(FocusClock.format(focus.clock.remaining(at: focus.now)))
             .modifier(WingValue(color: focus.tint))
-            .contentTransition(.numericText(countsDown: true))
-            .animation(.snappy, value: Int(focus.clock.remaining(at: focus.now)))
     }
 
     /// The timer squeezed beside the music: a small ring with the minutes left inside.
@@ -808,23 +807,66 @@ private struct TabButton: View {
 }
 
 // MARK: - Mini Audio Visualizer
+/// Core Animation moves the bars in the window server: drawn by SwiftUI, they kept the app busy as long as music played.
 private struct MiniAudioVisualizer: View {
     let isPlaying: Bool
     let tint: Color
 
     var body: some View {
-        // Paused: the timeline stops and the bars rest flat.
-        TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: !isPlaying)) { timeline in
-            let t = timeline.date.timeIntervalSinceReferenceDate
-            HStack(spacing: 2.5) {
-                ForEach(0..<4, id: \.self) { i in
-                    let wave = (sin(t * (3.1 + Double(i) * 0.9) + Double(i) * 1.7) + 1) / 2
-                    Capsule()
-                        .fill(tint.opacity(isPlaying ? 0.9 : 0.45))
-                        .frame(width: 2.6, height: isPlaying ? 5 + 9 * CGFloat(wave) : 4)
-                }
+        AudioBars(isPlaying: isPlaying, tint: NSColor(tint)).frame(width: 18, height: 16).accessibilityHidden(true)
+    }
+}
+
+private struct AudioBars: NSViewRepresentable {
+    let isPlaying: Bool
+    let tint: NSColor
+    func makeNSView(context: Context) -> AudioBarsView { AudioBarsView() }
+    func updateNSView(_ v: AudioBarsView, context: Context) { v.show(playing: isPlaying, tint: tint) }
+}
+
+final class AudioBarsView: NSView {
+    private(set) var bars: [CALayer] = []
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        for i in 0..<4 {
+            let bar = CALayer()
+            bar.cornerRadius = 1.3
+            bar.bounds = CGRect(x: 0, y: 0, width: 2.6, height: 4)
+            bar.position = CGPoint(x: 1.35 + 5.1 * CGFloat(i), y: 8)
+            layer?.addSublayer(bar)
+            bars.append(bar)
+        }
+    }
+    required init?(coder: NSCoder) { fatalError("not used") }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    /// Paused: the bars settle flat and nothing runs.
+    func show(playing: Bool, tint: NSColor) {
+        for (i, bar) in bars.enumerated() {
+            bar.backgroundColor = tint.cgColor
+            bar.opacity = playing ? 0.9 : 0.45
+            guard playing != (bar.animation(forKey: "wave") != nil) else { continue }
+            if playing {
+                let wave = CABasicAnimation(keyPath: "bounds.size.height")
+                wave.fromValue = 5
+                wave.toValue = 14
+                wave.duration = .pi / (3.1 + Double(i) * 0.9)
+                wave.timeOffset = Double(i) * 0.55   // the bars start apart
+                wave.autoreverses = true
+                wave.repeatCount = .infinity
+                wave.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                wave.preferredFrameRateRange = CAFrameRateRange(minimum: 15, maximum: 30, preferred: 24)
+                wave.isRemovedOnCompletion = false   // stays while the display sleeps
+                bar.add(wave, forKey: "wave")
+            } else {
+                let settle = CABasicAnimation(keyPath: "bounds.size.height")
+                settle.fromValue = bar.presentation()?.bounds.height
+                settle.duration = 0.25
+                bar.removeAnimation(forKey: "wave")
+                bar.add(settle, forKey: "settle")
             }
-            .frame(height: 16)
         }
     }
 }
@@ -851,9 +893,9 @@ private struct InterludeDots: View {
     let progress: () -> CGFloat
 
     var body: some View {
-        TimelineView(.animation) { t in
+        FrameTimeline(fps: 30) { t in
             let p = progress()
-            let breathe = 1 + 0.12 * sin(t.date.timeIntervalSinceReferenceDate * 2 * .pi / 1.6)
+            let breathe = 1 + 0.12 * sin(t.timeIntervalSinceReferenceDate * 2 * .pi / 1.6)
             HStack(spacing: 6) {
                 ForEach(0..<3, id: \.self) { i in
                     let lit = min(max(p * 3 - CGFloat(i), 0), 1)   // dot i fills during its third of the break
