@@ -24,7 +24,7 @@ public struct NotchRootView: View {
     /// The 額度 page's side (0 額度, 1 用量, 2 時段), kept here so a swipe runs through tabs and sides as one row.
     @State private var quotaSide = LaunchArgs.all.contains("--test-hours") ? 2 : LaunchArgs.all.contains("--test-usage") ? 1 : 0
     /// The pages in the order they are shown (the first `leftTabs` left of the notch). ⌥1… follow this order.
-    static let tabs: [(id: Int, title: String, icon: String)] = [(0, String(localized: "歌詞"), "music.note"), (2, String(localized: "計時"), "timer"), (6, String(localized: "控制"), "slider.horizontal.3"), (7, String(localized: "額度"), "sparkles"), (3, String(localized: "行事曆"), "calendar"), (4, String(localized: "暫存"), "tray.full"), (5, String(localized: "系統"), "gauge.with.dots.needle.50percent")]
+    static let tabs: [(id: Int, title: String, icon: String)] = [(0, String(localized: "歌詞"), "music.note"), (2, String(localized: "計時"), "timer"), (6, String(localized: "控制"), "slider.horizontal.3"), (7, String(localized: "額度"), "chart.bar.fill"), (3, String(localized: "行事曆"), "calendar"), (4, String(localized: "暫存"), "tray.full"), (5, String(localized: "系統"), "gauge.with.dots.needle.50percent")]
 
     public init() {}
 
@@ -733,8 +733,8 @@ public struct NotchRootView: View {
                     // Settings: opens the settings window and tucks the island away.
                     Button(action: { geom.collapseAndShowSettings() }) {
                         Image(systemName: "gearshape.fill")
-                            .font(.system(size: 12))
-                            .foregroundColor(.white.opacity(0.8))
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(.white.opacity(0.55))
                             .frame(width: 22, height: 22)
                             .contentShape(Rectangle())
                     }

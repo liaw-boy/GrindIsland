@@ -538,7 +538,7 @@ struct QuotaPageView: View {
 
     private func empty(_ title: LocalizedStringKey, detail: LocalizedStringKey) -> some View {
         VStack(spacing: 6) {
-            Image(systemName: "sparkles").font(.system(size: 22, weight: .medium)).foregroundColor(Self.tint)
+            Image(systemName: "chart.bar.fill").font(.system(size: 22, weight: .medium)).foregroundColor(Self.tint)
             Text(title).font(.system(size: 12, weight: .semibold)).foregroundColor(.white.opacity(0.8))
             Text(detail).font(.system(size: 10.5)).foregroundColor(.white.opacity(0.55)).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)

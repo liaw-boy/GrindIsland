@@ -466,7 +466,7 @@ struct CalendarPageView: View {
             }
             if cal.dayItems.isEmpty && cal.dayTodos.isEmpty {
                 VStack(spacing: 6) {
-                    Image(systemName: "sparkles").font(.system(size: 18)).foregroundColor(.white.opacity(0.4))
+                    Image(systemName: "calendar").font(.system(size: 22)).foregroundColor(.white.opacity(0.55))
                     Text(cal.remindersAuthorized ? "這天沒有行程和提醒事項" : "這天沒有行程").font(.system(size: 11)).foregroundColor(.white.opacity(0.55))
                     remindersButton
                 }

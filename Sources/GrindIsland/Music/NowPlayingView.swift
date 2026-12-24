@@ -344,9 +344,9 @@ struct NowPlayingView: View {
             )
         } else {
             VStack(spacing: 6) {
-                Image(systemName: "music.quarternote.3")
+                Image(systemName: "music.note")
                     .font(.system(size: 22))
-                    .foregroundColor(.white.opacity(0.3))
+                    .foregroundColor(.white.opacity(0.55))
                 Text(lyrics.isLoading ? "歌詞載入中…" : music.hasTrack ? "找不到這首歌的歌詞"
                      : music.automationDenied ? "允許 GrindIsland 控制音樂後，這裡會顯示歌曲與歌詞" : "尚未播放音樂")
                     .multilineTextAlignment(.center)

@@ -188,7 +188,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let menu = NSMenu()
         
-        let titleItem = NSMenuItem(title: "GrindIsland 🏝️", action: nil, keyEquivalent: "")
+        let titleItem = NSMenuItem(title: "GrindIsland", action: nil, keyEquivalent: "")
         titleItem.isEnabled = false
         menu.addItem(titleItem)
 
