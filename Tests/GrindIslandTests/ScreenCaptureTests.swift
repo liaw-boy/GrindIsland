@@ -163,3 +163,85 @@ final class ScreenCaptureTests: XCTestCase {
         return p.terminationStatus == 0
     }
 }
+
+/// The real start and stop, with a stand-in for the screen and the sound: `stop()` at every moment of the start.
+final class CaptureStartStopTests: XCTestCase {
+    private enum Moment: CaseIterable { case beforeTheTap, whileTheTapStarts, beforeTheFile, whileTheStreamStarts, onceReady }
+
+    private final class Tap: SoundTap {
+        var starts = 0, stops = 0, onStart = {}
+        func start(queue: DispatchQueue, onSample: @escaping (CMSampleBuffer) -> Void) -> Bool { starts += 1; onStart(); return true }
+        func stop() { stops += 1 }
+    }
+    private final class Stream: CaptureStream {
+        var starts = 0, stops = 0, onStart: () throws -> Void = {}
+        func startCapture() async throws { starts += 1; try onStart() }
+        func stopCapture() async throws { stops += 1 }
+    }
+
+    private var file: URL!
+    private let c = ScreenCapture(), tap = Tap(), stream = Stream()
+    private var readies: [Bool] = [], ends: [ScreenCapture.Outcome] = []
+
+    override func setUp() { file = FileManager.default.temporaryDirectory.appendingPathComponent("start-\(UUID().uuidString).mov") }
+    override func tearDown() { try? FileManager.default.removeItem(at: file) }
+
+    private func record(_ c: ScreenCapture, _ tap: Tap, _ stream: Stream, sourceReady: () -> Void = {}, streamMade: @escaping () -> Void = {}) async {
+        c.onEnd { self.ends.append($0) }
+        await c.record(to: file, options: .init(systemAudio: true, microphone: false), tap: tap, ready: { self.readies.append($0) }) {
+            sourceReady()
+            return .init(width: 64, height: 64) { _ in streamMade(); return stream }
+        }
+    }
+    private func settle() async { try? await Task.sleep(nanoseconds: 200_000_000) }
+
+    func testAStopAtAnyMomentOfTheStartEndsItAll() async {
+        for moment in Moment.allCases {
+            let c = ScreenCapture(), tap = Tap(), stream = Stream()
+            readies = []; ends = []
+            let closed = expectation(description: "closed, \(moment)")
+            let stop = { c.stop { closed.fulfill() } }
+            if moment == .whileTheTapStarts { tap.onStart = stop }
+            if moment == .whileTheStreamStarts { stream.onStart = stop }
+            await record(c, tap, stream, sourceReady: { if moment == .beforeTheTap { stop() } }, streamMade: { if moment == .beforeTheFile { stop() } })
+            if moment == .onceReady { stop() }
+            await fulfillment(of: [closed], timeout: 5)
+            await settle()
+            XCTAssertEqual(tap.stops, tap.starts, "\(moment): the tap, once")
+            XCTAssertEqual(tap.starts, moment == .beforeTheTap ? 0 : 1, "\(moment)")
+            XCTAssertEqual(stream.stops, stream.starts, "\(moment): the stream, once")
+            XCTAssertEqual(ends, [.lost], "\(moment)")
+            XCTAssertEqual(readies, moment == .onceReady ? [true] : [], "\(moment)")
+            XCTAssertFalse(FileManager.default.fileExists(atPath: file.path), "\(moment)")
+            let again = expectation(description: "nothing left to wait for, \(moment)")
+            c.stop { again.fulfill() }
+            await fulfillment(of: [again], timeout: 5)
+        }
+    }
+
+    func testAStartThatFailsStopsTheTapAndSaysSo() async {
+        stream.onStart = { throw CocoaError(.featureUnsupported) }
+        await record(c, tap, stream)
+        await settle()
+        XCTAssertEqual(tap.stops, 1)
+        XCTAssertEqual(readies, [false])
+        XCTAssertEqual(ends, [])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+    }
+
+    /// Closing the file has begun while the stream was starting, and a part of the movie is kept. Then the start fails too.
+    func testAFailedStartLeavesAFileThatIsAlreadyBeingClosed() async {
+        stream.onStart = { [c, file] in
+            c.finish()
+            c.queue.sync {}
+            try Data("the part that was kept".utf8).write(to: file!)
+            throw CocoaError(.featureUnsupported)
+        }
+        await record(c, tap, stream)
+        await settle()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+        XCTAssertEqual(ends, [.lost], "from closing the file")
+        XCTAssertEqual(readies, [], "one answer")
+        XCTAssertEqual(tap.stops, 1)
+    }
+}

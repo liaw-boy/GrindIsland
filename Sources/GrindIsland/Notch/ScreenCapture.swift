@@ -1,6 +1,18 @@
 import AVFoundation
 import ScreenCaptureKit
 
+/// The parts of a recording that need a real screen or real sound; tests stand in for them.
+protocol CaptureStream {
+    func startCapture() async throws
+    func stopCapture() async throws
+}
+extension SCStream: CaptureStream {}
+protocol SoundTap: AnyObject {
+    func start(queue: DispatchQueue, onSample: @escaping (CMSampleBuffer) -> Void) -> Bool
+    func stop()
+}
+extension SystemAudioTap: SoundTap {}
+
 /// Records one display with ScreenCaptureKit into a .mov: the picture, and optionally the Mac's own sound and the
 /// microphone (macOS 15+), each its own audio track. GrindIsland itself (the island) is left out of the picture and
 /// the sound. All writer work happens on `queue`, where ScreenCaptureKit delivers the samples.
@@ -10,12 +22,12 @@ class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
     struct Options: Equatable { var systemAudio: Bool; var microphone: Bool }
 
     let queue = DispatchQueue(label: "com.grindisland.capture")
-    private var stream: SCStream?        // queue
+    private var stream: CaptureStream?   // queue
     private var writer: AVAssetWriter?
     private var video: AVAssetWriterInput?
     private var sound: AVAssetWriterInput?
     private var mic: AVAssetWriterInput?
-    private var tap: SystemAudioTap?     // queue: the Mac's sound via a Core Audio tap; nil: ScreenCaptureKit takes it
+    private var tap: SoundTap?           // queue: the Mac's sound via a Core Audio tap; nil: ScreenCaptureKit takes it
     private var sessionStarted = false   // queue
     private var audioSince: CMTime?      // queue: first system-audio sample; the movie starts once sound has settled
     private var videoSince: CMTime?      // queue: first frame (no sound within 1 s: start anyway)
@@ -29,7 +41,7 @@ class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
     private var stoppedAt: CMTime?       // queue: host time stop was asked for (stopping the stream takes a moment)
     private var lastFrame = CMTime.zero  // queue: time in the movie of the last frame written
     private var broken = false           // queue: writing failed, stopping
-    private var stopRequested = false    // queue: stop came while still starting; stop right after the stream starts
+    private var stopRequested = false    // queue: stop came; a start still under way ends at its next checkpoint
 
     /// Whether this macOS can record the microphone along with the screen.
     static var canRecordMicrophone: Bool { if #available(macOS 15.0, *) { return true } else { return false } }
@@ -40,13 +52,13 @@ class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
     }
 
     /// Starts recording; `ready(true)` once frames flow, `ready(false)` if it could not start (most often: no Screen
-    /// Recording permission yet). After a start, `ended(outcome)` reports once the file is closed. Both on main.
+    /// Recording permission yet). After a start, or if stopped while starting, `ended(outcome)` reports once the file is
+    /// closed. Both on main.
     func start(displayID: CGDirectDisplayID, scale: CGFloat, to url: URL, options: Options,
                ready: @escaping (Bool) -> Void, ended: @escaping (Outcome) -> Void) {
         onEnd(ended)
         Task {
-            var created = false   // only delete the file this attempt made, never one that was already there
-            do {
+            await record(to: url, options: options, tap: options.systemAudio ? SystemAudioTap() : nil, ready: ready) {
                 let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
                 guard let display = content.displays.first(where: { $0.displayID == displayID }) ?? content.displays.first else {
                     throw CocoaError(.featureUnsupported)
@@ -54,67 +66,102 @@ class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
                 let me = content.applications.filter { $0.processID == ProcessInfo.processInfo.processIdentifier }
                 let filter = SCContentFilter(display: display, excludingApplications: me, exceptingWindows: [])
                 let size = Self.pixelSize(points: CGSize(width: display.width, height: display.height), scale: scale)
-
-                let config = SCStreamConfiguration()
-                config.width = size.width
-                config.height = size.height
-                config.minimumFrameInterval = CMTime(value: 1, timescale: 60)
-                config.queueDepth = 6
-                config.showsCursor = true
-                // The Mac's sound: a Core Audio tap first (ScreenCaptureKit's own audio capture briefly interrupts
-                // playback when it starts); ScreenCaptureKit only if the tap cannot be made.
-                let tap = options.systemAudio ? SystemAudioTap() : nil
-                let tapped = tap?.start(queue: queue) { [weak self] s in self?.appendSound(s) } ?? false
-                queue.sync { self.tap = tapped ? tap : nil }
-                config.capturesAudio = options.systemAudio && !tapped
-                config.excludesCurrentProcessAudio = false   // GrindIsland plays no sound
-                config.sampleRate = 48_000
-                config.channelCount = 2
-                if #available(macOS 15.0, *) {
-                    config.captureMicrophone = options.microphone
-                    config.showMouseClicks = true
+                return Source(width: size.width, height: size.height) { [self] tapped in
+                    let config = SCStreamConfiguration()
+                    config.width = size.width
+                    config.height = size.height
+                    config.minimumFrameInterval = CMTime(value: 1, timescale: 60)
+                    config.queueDepth = 6
+                    config.showsCursor = true
+                    config.capturesAudio = options.systemAudio && !tapped
+                    config.excludesCurrentProcessAudio = false   // GrindIsland plays no sound
+                    config.sampleRate = 48_000
+                    config.channelCount = 2
+                    if #available(macOS 15.0, *) {
+                        config.captureMicrophone = options.microphone
+                        config.showMouseClicks = true
+                    }
+                    let stream = SCStream(filter: filter, configuration: config, delegate: self)
+                    try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue)
+                    if config.capturesAudio { try stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: queue) }
+                    if #available(macOS 15.0, *), options.microphone { try stream.addStreamOutput(self, type: .microphone, sampleHandlerQueue: queue) }
+                    return stream
                 }
-
-                let writer = try AVAssetWriter(outputURL: url, fileType: .mov)   // makes no file yet
-                let video = AVAssetWriterInput(mediaType: .video, outputSettings: [
-                    AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: size.width, AVVideoHeightKey: size.height])
-                video.expectsMediaDataInRealTime = true
-                writer.add(video)
-                func audioInput() -> AVAssetWriterInput {
-                    let input = AVAssetWriterInput(mediaType: .audio, outputSettings: [
-                        AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 2,
-                        AVEncoderBitRateKey: 160_000])
-                    input.expectsMediaDataInRealTime = true
-                    writer.add(input)
-                    return input
-                }
-                let sound = options.systemAudio ? audioInput() : nil
-                let mic = options.microphone && Self.canRecordMicrophone ? audioInput() : nil
-
-                let stream = SCStream(filter: filter, configuration: config, delegate: self)
-                try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue)
-                if sound != nil && !tapped { try stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: queue) }
-                if #available(macOS 15.0, *), mic != nil { try stream.addStreamOutput(self, type: .microphone, sampleHandlerQueue: queue) }
-
-                try begin(writer, video: video, sound: sound, mic: mic)
-                created = true
-                try await stream.startCapture()
-                let stopNow: Bool = queue.sync { self.stream = stream; return self.stopRequested }
-                // Stopped (quitting) while starting: close the empty file now; `ended` reports it, no `ready`.
-                if stopNow { stop(); return }
-                DispatchQueue.main.async { ready(true) }
-            } catch {
-                takeStreamAndTap().tap?.stop()
-                let closed: (() -> Void)? = queue.sync {
-                    self.writer?.cancelWriting(); self.writer = nil; self.ended = nil
-                    self.fileClosed = true
-                    defer { self.closed = nil }
-                    return self.closed
-                }
-                if created { try? FileManager.default.removeItem(at: url) }
-                closed?()
-                DispatchQueue.main.async { ready(false) }
             }
+        }
+    }
+
+    /// What is recorded: its size in pixels and how to make its stream (`tapped`: the sound comes from the tap).
+    struct Source { let width, height: Int; let stream: (_ tapped: Bool) throws -> CaptureStream }
+
+    /// The start itself, apart from `start` so tests need no screen, sound or permission. `stop()` can come at any
+    /// moment: it takes the tap if there is one by then, and the next `checkpoint` ends the start.
+    func record(to url: URL, options: Options, tap: SoundTap?, ready: @escaping (Bool) -> Void,
+                from source: () async throws -> Source) async {
+        var created = false   // only delete the file this attempt made, never one that was already there
+        do {
+            let source = try await source()
+            try checkpoint()
+            // The Mac's sound: a Core Audio tap first (ScreenCaptureKit's own audio capture briefly interrupts
+            // playback when it starts); ScreenCaptureKit only if the tap cannot be made.
+            let tapped = tap?.start(queue: queue) { [weak self] s in self?.appendSound(s) } ?? false
+            try checkpoint { if tapped { self.tap = tap } }
+
+            let writer = try AVAssetWriter(outputURL: url, fileType: .mov)   // makes no file yet
+            let video = AVAssetWriterInput(mediaType: .video, outputSettings: [
+                AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: source.width, AVVideoHeightKey: source.height])
+            video.expectsMediaDataInRealTime = true
+            writer.add(video)
+            func audioInput() -> AVAssetWriterInput {
+                let input = AVAssetWriterInput(mediaType: .audio, outputSettings: [
+                    AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 2,
+                    AVEncoderBitRateKey: 160_000])
+                input.expectsMediaDataInRealTime = true
+                writer.add(input)
+                return input
+            }
+            let sound = options.systemAudio ? audioInput() : nil
+            let mic = options.microphone && Self.canRecordMicrophone ? audioInput() : nil
+
+            let stream = try source.stream(tapped)
+            try begin(writer, video: video, sound: sound, mic: mic)
+            created = true
+            try checkpoint()
+            try await stream.startCapture()
+            let runs: Bool = queue.sync {
+                guard !stopRequested, !finishing else { return false }
+                self.stream = stream
+                return true
+            }
+            guard runs else {
+                try? await stream.stopCapture()
+                throw CancellationError()
+            }
+            DispatchQueue.main.async { ready(true) }
+        } catch {
+            takeStreamAndTap().tap?.stop()
+            enum End { case cancelled(((Outcome) -> Void)?), failed, closing }
+            let (end, closed): (End, (() -> Void)?) = queue.sync {
+                if finishing || broken { return (.closing, nil) }
+                let end: End = stopRequested ? .cancelled(ended) : .failed
+                writer?.cancelWriting(); writer = nil; ended = nil
+                fileClosed = true
+                defer { self.closed = nil }
+                return (end, self.closed)
+            }
+            // The file is already being closed (writing failed on the way): `finish` keeps what can be played and reports.
+            if case .closing = end { finish(); return }
+            if created { try? FileManager.default.removeItem(at: url) }
+            closed?()
+            DispatchQueue.main.async { if case .cancelled(let ended) = end { ended?(.lost) } else { ready(false) } }
+        }
+    }
+
+    /// Runs `keep`, and throws if the start is not to go on.
+    private func checkpoint(_ keep: () -> Void = {}) throws {
+        try queue.sync {
+            keep()
+            if stopRequested || finishing { throw CancellationError() }
         }
     }
 
@@ -151,9 +198,9 @@ class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
         }
         if done { closed?() }
         let (s, t) = takeStreamAndTap()
-        guard let s = s else { return }
         t?.stop()
-        s.stopCapture { [weak self] _ in self?.finish() }
+        guard let s else { return }   // still starting: `record` sees `stopRequested`, ends it and reports
+        Task { try? await s.stopCapture(); finish() }
     }
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {
@@ -162,7 +209,7 @@ class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
     }
 
     /// Stop (main) and an error stop (ScreenCaptureKit's thread) can race: only one of them gets the stream and tap.
-    private func takeStreamAndTap() -> (stream: SCStream?, tap: SystemAudioTap?) {
+    private func takeStreamAndTap() -> (stream: CaptureStream?, tap: SoundTap?) {
         queue.sync {
             defer { stream = nil; tap = nil }
             return (stream, tap)
@@ -262,7 +309,7 @@ class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
         DispatchQueue.global().async {   // taking the stream waits for `queue`
             let (s, t) = self.takeStreamAndTap()
             t?.stop()
-            s?.stopCapture { _ in }
+            Task { try? await s?.stopCapture() }
             self.finish()
         }
     }
