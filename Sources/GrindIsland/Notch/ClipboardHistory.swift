@@ -125,7 +125,7 @@ struct ClipboardView: View {
 
     private func note(_ t: LocalizedStringKey) -> some View {
         VStack(spacing: 6) {
-            Image(systemName: "doc.on.clipboard").font(.system(size: 22)).foregroundColor(.white.opacity(0.5))
+            Image(systemName: "doc.on.clipboard").font(.system(size: 22)).foregroundColor(.white.opacity(0.55))
             Text(t).font(.system(size: 11)).foregroundColor(.white.opacity(0.55)).multilineTextAlignment(.center)
         }
         .padding(.horizontal, 40)
@@ -134,7 +134,7 @@ struct ClipboardView: View {
     private func row(_ item: ClipboardHistory.Item) -> some View {
         HStack(spacing: 8) {
             Image(systemName: item.pinned ? "pin.fill" : "text.alignleft").font(.system(size: 10))
-                .foregroundColor(item.pinned ? .orange : .white.opacity(0.4)).frame(width: 14)
+                .foregroundColor(item.pinned ? .orange : .white.opacity(0.55)).frame(width: 14)
             Text(item.text.replacingOccurrences(of: "\n", with: " ⏎ ")).font(.system(size: 11.5)).foregroundColor(.white.opacity(0.9))
                 .lineLimit(1).truncationMode(.tail)
             Spacer(minLength: 4)
@@ -143,7 +143,7 @@ struct ClipboardView: View {
                 iconButton("xmark", "移除") { withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { clip.remove(item) } }
             } else {
                 Text(item.copied.formatted(date: .omitted, time: .shortened)).font(.system(size: 9.5)).monospacedDigit()
-                    .foregroundColor(.white.opacity(0.35))
+                    .foregroundColor(.white.opacity(0.55))
             }
         }
         .padding(.horizontal, 8).padding(.vertical, 5)

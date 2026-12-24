@@ -96,7 +96,7 @@ struct DiskPickerView: View {
                 Text(d.name).font(.system(size: 12, weight: .semibold)).foregroundColor(.white).lineLimit(1).truncationMode(.middle)
                 if let b = d.bytes {
                     Text(ByteCountFormatter.string(fromByteCount: b, countStyle: .file))
-                        .font(.system(size: 10.5)).monospacedDigit().foregroundColor(.white.opacity(0.45)).lineLimit(1)
+                        .font(.system(size: 10.5)).monospacedDigit().foregroundColor(.white.opacity(0.55)).lineLimit(1)
                 }
                 Spacer(minLength: 4)
                 Image(systemName: "eject.fill").font(.system(size: 11, weight: .bold)).foregroundColor(.white.opacity(0.8))

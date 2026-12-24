@@ -33,6 +33,25 @@ final class ShelfStoreTests: XCTestCase {
         try? FileManager.default.removeItem(at: b)
         XCTAssertTrue(ShelfStore.pruned(items, now: now).isEmpty)
     }
+
+    func testAClearedShelfComesBackWithUndo() {
+        let s = ShelfStore(defaults: defaults)
+        s.add([file("a.txt")])
+        s.clear()
+        XCTAssertTrue(s.items.isEmpty)
+        XCTAssertTrue(ShelfStore(defaults: defaults).items.isEmpty)
+        s.add([file("b.txt")])
+        s.undoClear()
+        XCTAssertEqual(s.items.map(\.name), ["b.txt", "a.txt"])
+        XCTAssertEqual(ShelfStore(defaults: defaults).items.map(\.name), ["b.txt", "a.txt"], "persisted")
+        XCTAssertTrue(s.cleared.isEmpty)
+
+        s.clear(undoFor: 0.05)
+        let over = expectation(description: "the offer ends")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { over.fulfill() }
+        wait(for: [over], timeout: 5)
+        XCTAssertTrue(s.cleared.isEmpty)
+    }
 }
 
 final class TaildropTests: XCTestCase {

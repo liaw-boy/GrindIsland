@@ -695,7 +695,7 @@ public struct NotchRootView: View {
             } else if !musicTracker.hasTrack {
                 Text("尚未播放音樂")
                     .font(.system(size: 12, weight: .medium))
-                    .foregroundColor(.white.opacity(0.5))
+                    .foregroundColor(.white.opacity(0.55))
             } else {
                 Text("\(musicTracker.currentTrack.title)  ·  \(musicTracker.currentTrack.artist)")
                     .font(.system(size: 12, weight: .medium))
@@ -782,7 +782,7 @@ private struct TabButton: View {
                 .font(.system(size: 13, weight: .semibold))
                 .symbolEffect(.bounce, value: isSelected)
                 .frame(width: width, height: 26)
-                .foregroundColor(isSelected ? .white : .white.opacity(0.45))
+                .foregroundColor(isSelected ? .white : .white.opacity(0.55))
                 .background {
                     // One highlight that slides between the tabs.
                     if isSelected {

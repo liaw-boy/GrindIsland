@@ -160,9 +160,28 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Never shown (the app has no menu bar), but ⌘C, ⌘V, ⌘Z… in a text field and ⌘W in the settings window only work
+    /// through a main menu.
+    static func mainMenu() -> NSMenu {
+        let edit = NSMenu(title: "Edit")
+        edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        edit.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
+        edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        let window = NSMenu(title: "Window")
+        window.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        let main = NSMenu()
+        main.addItem(NSMenuItem())   // the first one is always the app's own
+        for menu in [edit, window] { main.setSubmenu(menu, for: main.addItem(withTitle: menu.title, action: nil, keyEquivalent: "")) }
+        return main
+    }
+
     private func setupStatusBarItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         guard let button = statusItem?.button else { return }
+        NSApp.mainMenu = Self.mainMenu()
 
         let config = NSImage.SymbolConfiguration(pointSize: 13, weight: .medium)
         button.image = NSImage(systemSymbolName: "music.note.house.fill", accessibilityDescription: "GrindIsland")?.withSymbolConfiguration(config)

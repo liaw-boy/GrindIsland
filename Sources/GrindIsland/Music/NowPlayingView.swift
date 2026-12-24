@@ -33,8 +33,9 @@ struct NowPlayingView: View {
                 // Added after the hit-testing cut-off, so it stays clickable.
                 .overlay(alignment: .topTrailing) {
                     // Side by side on the top row (the faded line above the current one), not over the current line.
-                    HStack(spacing: 4) { offsetControl; translationButton }
+                    if lyrics.currentLyrics?.lines.isEmpty == false { HStack(spacing: 4) { offsetControl; translationButton } }
                 }
+                .overlay(alignment: .bottom) { emptyAction.padding(.bottom, 6) }
                 .padding(.leading, 18)
         }
         .padding(.leading, geom.contentEdge)
@@ -54,7 +55,7 @@ struct NowPlayingView: View {
                 } else {
                     Rectangle()
                         .fill(Color.white.opacity(0.1))
-                        .overlay(Image(systemName: "music.note").font(.system(size: 28)).foregroundColor(.white.opacity(0.5)))
+                        .overlay(Image(systemName: "music.note").font(.system(size: 28)).foregroundColor(.white.opacity(0.55)))
                 }
             }
             .frame(width: artworkSize, height: artworkSize)
@@ -76,7 +77,7 @@ struct NowPlayingView: View {
         Button(action: { settings.showTranslation.toggle() }) {
             Text("譯")
                 .font(.system(size: 11, weight: .bold))
-                .foregroundColor(settings.showTranslation ? Color(red: 0.35, green: 0.8, blue: 1.0) : Color.white.opacity(0.45))
+                .foregroundColor(settings.showTranslation ? Color(red: 0.35, green: 0.8, blue: 1.0) : Color.white.opacity(0.55))
                 .frame(width: 22, height: 18)
                 .background(settings.showTranslation ? Color.cyan.opacity(0.2) : Color.white.opacity(0.08))
                 .cornerRadius(4)
@@ -151,7 +152,7 @@ struct NowPlayingView: View {
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)
-                if music.canFavorite {
+                if music.canFavorite, music.hasTrack {
                 Button(action: { music.toggleFavorite() }) {
                     Image(systemName: music.isFavorited ? "heart.fill" : "heart")
                         .font(.system(size: 14))
@@ -249,7 +250,7 @@ struct NowPlayingView: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 12, weight: .bold))
-                .foregroundColor(on ? music.artworkTint : .white.opacity(0.4))
+                .foregroundColor(on ? music.artworkTint : .white.opacity(0.55))
                 .contentTransition(.symbolEffect(.replace))
                 .frame(width: 22, height: 30)
                 .contentShape(Rectangle())
@@ -276,6 +277,19 @@ struct NowPlayingView: View {
     private let rowHeight: CGFloat = 64
     private var windowHeight: CGFloat { artworkSize }
 
+    /// The way on from an empty lyric column: look again, or allow the access that is missing.
+    @ViewBuilder private var emptyAction: some View {
+        if music.hasTrack, !lyrics.isLoading, lyrics.currentLyrics?.lines.isEmpty != false {
+            Button("重試") {
+                let t = music.currentTrack
+                lyrics.refetch(title: t.title, artist: t.artist, duration: t.duration)
+            }
+            .buttonStyle(IslandButton())
+        } else if !music.hasTrack, music.automationDenied {
+            Button("打開系統設定") { Permissions.open("Privacy_Automation") }.buttonStyle(IslandButton())
+        }
+    }
+
     @ViewBuilder
     private var lyricColumn: some View {
         if lyrics.isIntro, lyrics.currentLyrics?.lines.isEmpty == false {
@@ -288,7 +302,7 @@ struct NowPlayingView: View {
                     .lineLimit(3)
                 Text(music.currentTrack.artist)
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(.white.opacity(0.5))
+                    .foregroundColor(.white.opacity(0.55))
                     .lineLimit(1)
             }
             .frame(width: lyricWidth, height: windowHeight)
@@ -323,11 +337,12 @@ struct NowPlayingView: View {
                     .font(.system(size: 22))
                     .foregroundColor(.white.opacity(0.3))
                 Text(lyrics.isLoading ? "歌詞載入中…" : music.hasTrack ? "找不到這首歌的歌詞"
-                     : music.automationDenied ? "請到「系統設定 › 隱私權與安全性 › 自動化」允許 GrindIsland 控制音樂" : "尚未播放音樂")
+                     : music.automationDenied ? "允許 GrindIsland 控制音樂後，這裡會顯示歌曲與歌詞" : "尚未播放音樂")
                     .multilineTextAlignment(.center)
                     .font(.system(size: 12, weight: .medium))
-                    .foregroundColor(.white.opacity(0.4))
+                    .foregroundColor(.white.opacity(0.6))
             }
+            .padding(.bottom, 24)   // room for `emptyAction`
             .frame(width: lyricWidth, height: windowHeight)
         }
     }

@@ -178,7 +178,7 @@ struct ScreenshotView: View {
         Group {
             if shelf.shots.isEmpty {
                 VStack(spacing: 6) {
-                    Image(systemName: "camera.viewfinder").font(.system(size: 22)).foregroundColor(.white.opacity(0.5))
+                    Image(systemName: "camera.viewfinder").font(.system(size: 22)).foregroundColor(.white.opacity(0.55))
                     Text("最近的截圖會出現在這裡（⇧⌘3 / ⇧⌘4）").font(.system(size: 11)).foregroundColor(.white.opacity(0.55))
                 }
             } else {
@@ -205,7 +205,7 @@ struct ScreenshotView: View {
             .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).stroke(Color.white.opacity(0.12), lineWidth: 0.5))
             Text(s.date.formatted(date: .omitted, time: .shortened)).font(.system(size: 9.5)).monospacedDigit()
-                .foregroundColor(.white.opacity(0.5))
+                .foregroundColor(.white.opacity(0.55))
         }
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { NSWorkspace.shared.open(s.url) }

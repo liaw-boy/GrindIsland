@@ -118,9 +118,10 @@ struct FocusRing: View {
     var body: some View {
         ZStack {
             Circle().stroke(tint.opacity(0.22), lineWidth: lineWidth)
-            Circle().trim(from: 0, to: max(0.001, progress))
+            Circle().trim(from: 0, to: progress)
                 .stroke(tint, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                 .rotationEffect(.degrees(-90))
+                .opacity(progress > 0 ? 1 : 0)   // its round caps would leave a dot on an empty ring
         }
     }
 }

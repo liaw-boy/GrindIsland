@@ -194,7 +194,6 @@
 "翻譯" = "Translation";
 "翻譯（這首沒有現成翻譯，由 macOS 自動翻譯）" = "Translation (none available for this song, translated by macOS)";
 "調整這首歌的歌詞時間（只影響這首，會記住）" = "Adjust the lyric timing of this song (only this song, remembered)";
-"請到「系統設定 › 隱私權與安全性 › 自動化」允許 GrindIsland 控制音樂" = "Allow GrindIsland to control Music in System Settings › Privacy & Security › Automation";
 "譯" = "Tr";
 "這首歌的歌詞時間（+ 提早、− 延後），點一下歸零" = "Lyric timing of this song (+ earlier, − later), click to reset";
 "隨機播放：開" = "Shuffle: on";
@@ -431,3 +430,7 @@
 "取消喜愛" = "Remove from Favorites";
 "播放進度" = "Playback Position";
 "截圖 %@" = "Screenshot %@";
+"重試" = "Try Again";
+"復原" = "Undo";
+"已清空 %lld 個檔案（原檔都還在）" = "Cleared %lld files (the originals are untouched)";
+"允許 GrindIsland 控制音樂後，這裡會顯示歌曲與歌詞" = "Allow GrindIsland to control Music to see the song and its lyrics here";

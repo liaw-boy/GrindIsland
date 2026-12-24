@@ -9,4 +9,15 @@ final class IslandControlsTests: XCTestCase {
         XCTAssertEqual(IslandSlider.nudged(0.98, by: 1, in: 0...1, step: 0), 1, accuracy: 1e-9)
         XCTAssertEqual(IslandSlider.nudged(0.07, by: 0, in: -1...1, step: 0.05), 0.05, accuracy: 1e-9)  // VoiceOver's own step lands on ours
     }
+
+    /// Without these a text field ignores ⌘V, and ⌘W does not close the settings window.
+    func testTheEditingAndCloseKeysAreInTheMainMenu() {
+        let items = AppDelegate.mainMenu().items.compactMap(\.submenu).flatMap(\.items)
+        let action = Dictionary(uniqueKeysWithValues: items.map { ($0.keyEquivalent, $0.action) })
+        XCTAssertEqual(action["v"], #selector(NSText.paste(_:)))
+        XCTAssertEqual(action["c"], #selector(NSText.copy(_:)))
+        XCTAssertEqual(action["a"], #selector(NSText.selectAll(_:)))
+        XCTAssertEqual(action["w"], #selector(NSWindow.performClose(_:)))
+        XCTAssertTrue(items.allSatisfy { $0.keyEquivalentModifierMask.contains(.command) })
+    }
 }

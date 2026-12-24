@@ -135,7 +135,7 @@ struct QuotaPageView: View {
                             window("7 天", r.sevenDay, now: ctx.date)
                         }
                         Text(ClaudeQuota.statusText(r, now: ctx.date))
-                            .font(.system(size: 9.5)).foregroundColor(.white.opacity(0.4)).lineLimit(1)
+                            .font(.system(size: 9.5)).foregroundColor(.white.opacity(0.55)).lineLimit(1)
                     }
                 }
             } else {
@@ -237,7 +237,7 @@ struct QuotaPageView: View {
                 Text("近 30 天每日花費").font(.system(size: 11, weight: .semibold)).foregroundColor(Self.tint)
                 Spacer(minLength: 4)
                 Text(Self.outlookText(outlook) ?? String(localized: "最高 \(AIUsage.cost(top))"))
-                    .font(.system(size: 9)).monospacedDigit().foregroundColor(.white.opacity(0.45)).lineLimit(1)
+                    .font(.system(size: 9)).monospacedDigit().foregroundColor(.white.opacity(0.55)).lineLimit(1)
                     .help(outlook.map { String(localized: "本月至今 \(AIUsage.cost($0.monthToDate))；推估＝至今＋近 7 天日均 × 剩餘天數。最高單日 \(AIUsage.cost(top))") } ?? "")
             }
             HStack(alignment: .bottom, spacing: 2) {
@@ -258,7 +258,7 @@ struct QuotaPageView: View {
                 Spacer(minLength: 2)
                 Text("今天")
             }
-            .font(.system(size: 8.5)).foregroundColor(.white.opacity(0.35))
+            .font(.system(size: 8.5)).foregroundColor(.white.opacity(0.55))
         }
         .modifier(QuotaCard())
     }
@@ -285,13 +285,13 @@ struct QuotaPageView: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("近 7 天時段").font(.system(size: 11, weight: .semibold)).foregroundColor(Self.tint)
                 Spacer(minLength: 4)
-                Text("每格 1 小時 · 越亮用越多").font(.system(size: 9)).foregroundColor(.white.opacity(0.4)).lineLimit(1)
+                Text("每格 1 小時 · 越亮用越多").font(.system(size: 9)).foregroundColor(.white.opacity(0.55)).lineLimit(1)
             }
             VStack(spacing: 1.5) {
                 ForEach(0..<7, id: \.self) { row in
                     HStack(spacing: 4) {
                         // Held to the cell height: the label's own line height would stretch every row.
-                        Text(Self.dayLabel(row, now: now)).font(.system(size: 7)).foregroundColor(.white.opacity(0.4)).frame(width: 9, height: 7)
+                        Text(Self.dayLabel(row, now: now)).font(.system(size: 7)).foregroundColor(.white.opacity(0.55)).frame(width: 9, height: 7)
                         HStack(spacing: 1.5) {
                             ForEach(0..<24, id: \.self) { h in
                                 let v = grid.tokens[row * 24 + h]
@@ -313,7 +313,7 @@ struct QuotaPageView: View {
                     }
                 }
             }
-            .font(.system(size: 7.5)).foregroundColor(.white.opacity(0.35))
+            .font(.system(size: 7.5)).foregroundColor(.white.opacity(0.55))
         }
         .modifier(QuotaCard())
     }
@@ -369,7 +369,7 @@ struct QuotaPageView: View {
             Text("本週模型").font(.system(size: 11, weight: .semibold)).foregroundColor(Self.tint)
             if models.isEmpty {
                 Spacer(minLength: 0)
-                Text("本週還沒有用量").font(.system(size: 10)).foregroundColor(.white.opacity(0.45))
+                Text("本週還沒有用量").font(.system(size: 10)).foregroundColor(.white.opacity(0.55))
                 Spacer(minLength: 0)
             }
             ForEach(models, id: \.name) { m in
@@ -380,7 +380,7 @@ struct QuotaPageView: View {
                         Spacer(minLength: 2)
                         Text(AIUsage.cost(m.cost)).font(.system(size: 9.5, weight: .semibold)).monospacedDigit().foregroundColor(.white)
                         Text(AIUsage.tokens(m.tokens)).font(.system(size: 8.5)).monospacedDigit()
-                            .foregroundColor(.white.opacity(0.4)).frame(minWidth: 44, alignment: .trailing)
+                            .foregroundColor(.white.opacity(0.55)).frame(minWidth: 44, alignment: .trailing)
                     }
                     .lineLimit(1)
                     GeometryReader { g in
@@ -399,7 +399,7 @@ struct QuotaPageView: View {
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 Text(AIUsage.name(p.provider)).font(.system(size: 11, weight: .semibold)).foregroundColor(Self.tint(p.provider)).lineLimit(1)
                 if let plan = p.planName, !p.lines.isEmpty {
-                    Text(plan).font(.system(size: 9)).foregroundColor(.white.opacity(0.45)).lineLimit(1)
+                    Text(plan).font(.system(size: 9)).foregroundColor(.white.opacity(0.55)).lineLimit(1)
                 }
             }
             if p.lines.isEmpty, let s = p.localSpend {
@@ -407,7 +407,7 @@ struct QuotaPageView: View {
                 Spacer(minLength: 0)
                 Text(AIUsage.cost(s.todayCostUSD)).font(.system(size: 20, weight: .semibold, design: .rounded)).monospacedDigit()
                     .foregroundColor(.white).lineLimit(1).minimumScaleFactor(0.6)
-                Text("今天花費・本月 \(AIUsage.cost(s.monthCostUSD))").font(.system(size: 9)).foregroundColor(.white.opacity(0.45)).lineLimit(1)
+                Text("今天花費・本月 \(AIUsage.cost(s.monthCostUSD))").font(.system(size: 9)).foregroundColor(.white.opacity(0.55)).lineLimit(1)
                 Spacer(minLength: 0)
             } else {
                 // The island's height is fixed: four rows fit, the rest fold into one 「另 N 項」row.
@@ -449,7 +449,7 @@ struct QuotaPageView: View {
                         .foregroundColor(.orange).frame(minWidth: 28, alignment: .trailing)
                 } else if let r = l.resetsAt, r > now {
                     Text(ClaudeQuota.shortReset(r, now: now)).font(.system(size: 9)).monospacedDigit()
-                        .foregroundColor(.white.opacity(0.4)).frame(minWidth: 28, alignment: .trailing)
+                        .foregroundColor(.white.opacity(0.55)).frame(minWidth: 28, alignment: .trailing)
                 }
             }
             .lineLimit(1)
@@ -469,11 +469,11 @@ struct QuotaPageView: View {
         let used = { AIUsage.shownPercent($0, now: now) }
         let top = hidden.map(used).max() ?? 0
         return HStack(spacing: 4) {
-            Text("另 \(hidden.count) 項").font(.system(size: 9, weight: .medium)).foregroundColor(.white.opacity(0.45))
+            Text("另 \(hidden.count) 項").font(.system(size: 9, weight: .medium)).foregroundColor(.white.opacity(0.55))
             Spacer(minLength: 2)
             // Same warning colours as a limit row, so a folded limit near its end still stands out.
             Text("最高 \(top)%").font(.system(size: 9, weight: top >= 80 ? .semibold : .regular)).monospacedDigit()
-                .foregroundColor(top >= 90 ? .red : top >= 80 ? .orange : .white.opacity(0.4))
+                .foregroundColor(top >= 90 ? .red : top >= 80 ? .orange : .white.opacity(0.55))
         }
         .lineLimit(1)
         .frame(maxWidth: .infinity)
@@ -510,13 +510,13 @@ struct QuotaPageView: View {
                 Spacer(minLength: 4)
                 if let w = w {
                     Text("\(ClaudeQuota.resetText(w.resetsAt, now: now))重置")
-                        .font(.system(size: 10)).monospacedDigit().foregroundColor(.white.opacity(0.5)).lineLimit(1)
+                        .font(.system(size: 10)).monospacedDigit().foregroundColor(.white.opacity(0.55)).lineLimit(1)
                 }
             }
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text(used.map(String.init) ?? "—").font(.system(size: 30, weight: .semibold, design: .rounded)).monospacedDigit()
                     .foregroundColor(.white).contentTransition(.numericText())
-                Text("%").font(.system(size: 12, weight: .medium)).foregroundColor(.white.opacity(0.5))
+                Text("%").font(.system(size: 12, weight: .medium)).foregroundColor(.white.opacity(0.55))
             }
             GeometryReader { g in
                 ZStack(alignment: .leading) {
@@ -527,7 +527,7 @@ struct QuotaPageView: View {
             .frame(height: 7)
             if let w = w {
                 Text("重置時間：\(w.resetsAt.formatted(.dateTime.weekday(.abbreviated).hour().minute()))")
-                    .font(.system(size: 9.5)).foregroundColor(.white.opacity(0.4)).lineLimit(1)
+                    .font(.system(size: 9.5)).foregroundColor(.white.opacity(0.55)).lineLimit(1)
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 10)
@@ -540,7 +540,7 @@ struct QuotaPageView: View {
         VStack(spacing: 6) {
             Image(systemName: "sparkles").font(.system(size: 22, weight: .medium)).foregroundColor(Self.tint)
             Text(title).font(.system(size: 12, weight: .semibold)).foregroundColor(.white.opacity(0.8))
-            Text(detail).font(.system(size: 10.5)).foregroundColor(.white.opacity(0.5)).multilineTextAlignment(.center)
+            Text(detail).font(.system(size: 10.5)).foregroundColor(.white.opacity(0.55)).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }

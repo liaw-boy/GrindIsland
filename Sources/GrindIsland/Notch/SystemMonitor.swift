@@ -305,12 +305,12 @@ struct SystemPageView: View {
                 Text(value).font(.system(size: 20, weight: .semibold, design: .rounded)).monospacedDigit()
                     .foregroundColor(.white).contentTransition(.numericText()).animation(.snappy, value: value)
                     .lineLimit(1).layoutPriority(1)
-                Text(unit).font(.system(size: 9.5, weight: .medium)).foregroundColor(.white.opacity(0.5)).lineLimit(1)
+                Text(unit).font(.system(size: 9.5, weight: .medium)).foregroundColor(.white.opacity(0.55)).lineLimit(1)
             }
             .lineLimit(1).minimumScaleFactor(0.55)
             .frame(height: 24, alignment: .leading)
             graph().frame(height: 26).padding(.top, 2)
-            Text(caption).font(.system(size: 9.5)).monospacedDigit().foregroundColor(.white.opacity(0.45)).lineLimit(1)
+            Text(caption).font(.system(size: 9.5)).monospacedDigit().foregroundColor(.white.opacity(0.55)).lineLimit(1)
         }
         .padding(.horizontal, 9).padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)

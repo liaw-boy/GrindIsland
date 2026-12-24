@@ -467,7 +467,7 @@ struct CalendarPageView: View {
             if cal.dayItems.isEmpty && cal.dayTodos.isEmpty {
                 VStack(spacing: 6) {
                     Image(systemName: "sparkles").font(.system(size: 18)).foregroundColor(.white.opacity(0.4))
-                    Text(cal.remindersAuthorized ? "這天沒有行程和提醒事項" : "這天沒有行程").font(.system(size: 11)).foregroundColor(.white.opacity(0.5))
+                    Text(cal.remindersAuthorized ? "這天沒有行程和提醒事項" : "這天沒有行程").font(.system(size: 11)).foregroundColor(.white.opacity(0.55))
                     remindersButton
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -516,7 +516,7 @@ struct CalendarPageView: View {
                 if let d = t.due {
                     Text(overdue ? String(localized: "逾期・\(d.formatted(.dateTime.month().day()))")
                          : (t.projected ? String(localized: "重複・") : "") + (t.hasTime ? d.formatted(date: .omitted, time: .shortened) : String(localized: "提醒事項")))
-                        .font(.system(size: 10)).monospacedDigit().foregroundColor(overdue ? .red.opacity(0.85) : .white.opacity(0.5))
+                        .font(.system(size: 10)).monospacedDigit().foregroundColor(overdue ? .red.opacity(0.85) : .white.opacity(0.55))
                 }
             }
             Spacer(minLength: 4)
@@ -537,7 +537,7 @@ struct CalendarPageView: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(i.title).font(.system(size: 12, weight: .semibold)).foregroundColor(.white).lineLimit(1)
                 Text(i.allDay ? "整天" : "\(i.start.formatted(date: .omitted, time: .shortened)) – \(i.end.formatted(date: .omitted, time: .shortened))")
-                    .font(.system(size: 10)).monospacedDigit().foregroundColor(.white.opacity(0.5))
+                    .font(.system(size: 10)).monospacedDigit().foregroundColor(.white.opacity(0.55))
             }
             Spacer(minLength: 4)
             if !i.allDay, i.start > cal.now, i.start.timeIntervalSince(cal.now) < 3 * 3600 {
@@ -625,7 +625,7 @@ struct MiniMonth: View {
             .padding(.horizontal, 3)
             LazyVGrid(columns: columns, spacing: 0) {
                 ForEach(Array(weekdays.enumerated()), id: \.offset) { _, d in
-                    Text(d).font(.system(size: 9, weight: .semibold)).foregroundColor(.white.opacity(0.45))
+                    Text(d).font(.system(size: 9, weight: .semibold)).foregroundColor(.white.opacity(0.55))
                 }
                 ForEach(Array(CalendarService.monthCells(cal.shownMonth).enumerated()), id: \.offset) { _, day in
                     if let day = day { cell(day) } else { Color.clear.frame(height: 16) }

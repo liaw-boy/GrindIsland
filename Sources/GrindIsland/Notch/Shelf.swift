@@ -20,6 +20,8 @@ final class ShelfStore: ObservableObject {
     private static let key = "shelfItems"
 
     @Published private(set) var items: [Item] = []
+    /// What 清空 took off, for a few seconds, so that one wrong click is not the end of the list.
+    @Published private(set) var cleared: [Item] = []
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
@@ -44,7 +46,20 @@ final class ShelfStore: ObservableObject {
     }
 
     func remove(_ item: Item) { items.removeAll { $0 == item }; save() }
-    func clear() { items = []; save() }
+    func clear(undoFor seconds: TimeInterval = 8) {
+        let gone = items
+        items = []
+        cleared = gone
+        save()
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in if self?.cleared == gone { self?.cleared = [] } }
+    }
+
+    /// Puts the cleared files back, behind anything added since.
+    func undoClear(now: Date = Date()) {
+        items = Self.pruned(items + cleared.filter { old in !items.contains { $0.path == old.path } }, now: now)
+        cleared = []
+        save()
+    }
 
     /// Drops files that are gone or older than a day, and keeps at most `maxItems`.
     static func pruned(_ items: [Item], now: Date) -> [Item] {
@@ -128,7 +143,11 @@ struct ShelfView: View {
                     Image(systemName: "tray.and.arrow.down").font(.system(size: 26, weight: .medium))
                         .foregroundColor(.white.opacity(targeted ? 0.95 : 0.6))
                         .symbolEffect(.bounce, value: targeted)
-                    Text("把檔案拖到這裡暫放，之後再拖出去用").font(.system(size: 12)).foregroundColor(.white.opacity(0.55))
+                    Text(shelf.cleared.isEmpty ? "把檔案拖到這裡暫放，之後再拖出去用" : "已清空 \(shelf.cleared.count) 個檔案（原檔都還在）")
+                        .font(.system(size: 12)).foregroundColor(.white.opacity(0.6))
+                    if !shelf.cleared.isEmpty {
+                        Button("復原") { withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { shelf.undoClear() } }.buttonStyle(IslandButton())
+                    }
                 }
             } else {
                 HStack(alignment: .center, spacing: 0) {
