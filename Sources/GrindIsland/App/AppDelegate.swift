@@ -24,6 +24,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // Drop cached lyrics of songs that were not played for a while.
         LyricCache.shared.purgeExpired(days: LyricCache.retentionDays)
+        TextGrabber.removeLeftovers()
 
         // 2. Start Core Background Trackers
         // `--simulate-idle` never starts the music tracker, to check the "nothing playing" state.
@@ -249,7 +250,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Screen recording turned off in settings: its menu item is greyed out (unless one is running, to stop it).
     @objc public func validateMenuItem(_ item: NSMenuItem) -> Bool {
-        item.action != #selector(toggleRecording) || AppSettings.shared.screenRecording || ScreenRecorder.shared.recording
+        item.action != #selector(toggleRecording) || AppSettings.shared.screenRecording || ScreenRecorder.shared.busy
     }
 
     @objc private func quitApp() {

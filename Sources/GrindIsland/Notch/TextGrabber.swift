@@ -7,13 +7,22 @@ import Vision
 final class TextGrabber {
     static let shared = TextGrabber()
     private var busy = false
+    private static let prefix = "grindisland-text-", suffix = ".png"
+
+    /// At launch: pictures left behind when the app ended while one was being read. Only names this app gives.
+    static func removeLeftovers(in folder: URL = FileManager.default.temporaryDirectory) {
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        where name.hasPrefix(prefix) && name.hasSuffix(suffix) && UUID(uuidString: String(name.dropFirst(prefix.count).dropLast(suffix.count))) != nil {
+            unlink(folder.appendingPathComponent(name).path)   // a file or a link itself, never a folder
+        }
+    }
 
     func grab() {
         guard !busy else { return }
         busy = true
         // The island closes first, so it is not in the way of the selection.
         withAnimation(Motion.close) { NotchGeometry.all.allObjects.forEach { $0.isExpanded = false } }
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("grindisland-text-\(UUID().uuidString).png")
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(Self.prefix + UUID().uuidString + Self.suffix)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
             let p = Process()
             p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
