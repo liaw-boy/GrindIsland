@@ -10,7 +10,6 @@ public struct FlowingKaraokeView: View {
     public let progressProvider: (() -> CGFloat)?
     public let fontSize: CGFloat
     public let highlight: Color
-    public let glow: Bool
     public let weight: Font.Weight
     public let centered: Bool
 
@@ -21,7 +20,6 @@ public struct FlowingKaraokeView: View {
         progressProvider: (() -> CGFloat)? = nil,
         fontSize: CGFloat = 13.5,
         highlight: Color = .white,
-        glow: Bool = true,
         weight: Font.Weight = .bold,
         centered: Bool = false
     ) {
@@ -31,7 +29,6 @@ public struct FlowingKaraokeView: View {
         self.progressProvider = progressProvider
         self.fontSize = fontSize
         self.highlight = highlight
-        self.glow = glow
         self.weight = weight
         self.centered = centered
     }
@@ -83,7 +80,6 @@ public struct FlowingKaraokeView: View {
             Text(text)
                 .font(.system(size: fontSize, weight: weight))
                 .foregroundColor(highlight)
-                .shadow(color: highlight.opacity(glow ? 0.7 : 0), radius: 3, x: 0, y: 0)
                 .fixedSize()
                 .mask(sweepMask(progress))
         }
@@ -123,7 +119,7 @@ public struct FlowingKaraokeView: View {
             if let trans = translation, !trans.isEmpty {
                 Text(trans)
                     .font(.system(size: max(fontSize - 3.2, 10), weight: .semibold))
-                    .foregroundColor(Color(red: 0.42, green: 0.82, blue: 1.0))
+                    .foregroundColor(.flatBlue)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
             }

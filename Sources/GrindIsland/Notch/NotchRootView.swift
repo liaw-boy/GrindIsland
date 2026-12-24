@@ -120,6 +120,7 @@ public struct NotchRootView: View {
         }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .environment(\.colorScheme, .dark)   // black in light mode too: the shared controls draw for a dark background
         // ONE animation drives every change of the island (open, close, swell, peek, going idle, a notice
         // appearing, the lyric size changing the height...): whatever changes the state or the target size is animated,
         // so no situation can make the island jump. It lives on the ROOT, outside the centering frame above, so the
@@ -610,7 +611,7 @@ public struct NotchRootView: View {
                             if sn.isPreview {
                                 Text(detail).font(.system(size: 11.5, weight: .medium)).foregroundColor(.white).lineLimit(1)
                             } else {
-                                FlowingKaraokeView(text: detail, progress: 1, fontSize: 11.5, glow: false, weight: .medium)
+                                FlowingKaraokeView(text: detail, progress: 1, fontSize: 11.5, weight: .medium)
                             }
                         }
                     }
@@ -659,13 +660,13 @@ public struct NotchRootView: View {
                     HStack(spacing: 0) {
                         FlowingKaraokeView(
                             text: line.text, progress: progress, progressProvider: live,
-                            fontSize: 13 * so, highlight: tint, glow: false, weight: .semibold, centered: true
+                            fontSize: 13 * so, highlight: tint, weight: .semibold, centered: true
                         )
                         .frame(width: half)
                         Color.clear.frame(width: 13)   // gap between the two halves (no divider line)
                         FlowingKaraokeView(
                             text: tr, progress: progress, progressProvider: live,
-                            fontSize: 13 * so, highlight: tint.opacity(0.75), glow: false, weight: .semibold, centered: true
+                            fontSize: 13 * so, highlight: tint.opacity(0.75), weight: .semibold, centered: true
                         )
                         .frame(width: half)
                     }
@@ -677,7 +678,6 @@ public struct NotchRootView: View {
                         progress: progress, progressProvider: live,
                         fontSize: 13 * so,
                         highlight: tint,
-                        glow: false,
                         weight: .semibold,
                         centered: true
                     )
@@ -687,7 +687,7 @@ public struct NotchRootView: View {
                         // Same marquee as the lyric when the translation is wider than the row.
                         FlowingKaraokeView(
                             text: tr, progress: progress, progressProvider: live,
-                            fontSize: 13 * so, highlight: tint.opacity(0.7), glow: false, weight: .semibold, centered: true
+                            fontSize: 13 * so, highlight: tint.opacity(0.7), weight: .semibold, centered: true
                         )
                         .frame(width: width - 44)
                     }

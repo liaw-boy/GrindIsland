@@ -259,7 +259,7 @@ struct ShelfView: View {
     private func sendTail(_ items: [ShelfStore.Item], _ t: Taildrop.Target) {
         Taildrop.send(items.map(\.path), to: t) { ok in
             NoticeCenter.shared.post(IslandNotice(icon: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill",
-                                                  tint: ok ? .green : .orange, title: "Taildrop",
+                                                  tint: ok ? .flatGreen : .orange, title: "Taildrop",
                                                   detail: ok ? String(localized: "已傳送 \(items.count) 個檔案到 \(t.name)") : String(localized: "傳送到 \(t.name) 失敗"),
                                                   trailing: ok ? "✓" : "!"))
         }

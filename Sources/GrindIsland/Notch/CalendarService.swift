@@ -442,7 +442,7 @@ struct CalendarPageView: View {
                 Button { cal.requestAccess() } label: {
                     Text("允許讀取行事曆").font(.system(size: 12, weight: .bold)).foregroundColor(.black)
                         .padding(.horizontal, 12).padding(.vertical, 5)
-                        .background(Capsule().fill(Color.green)).contentShape(Capsule())
+                        .background(Capsule().fill(Color.flatGreen)).contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
             }
@@ -547,7 +547,7 @@ struct CalendarPageView: View {
                 Button { cal.join(i) } label: {
                     Text("加入").font(.system(size: 10, weight: .bold)).foregroundColor(.black)
                         .padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(Capsule().fill(Color.green)).contentShape(Capsule())
+                        .background(Capsule().fill(Color.flatGreen)).contentShape(Capsule())
                 }.buttonStyle(.plain)
             }
         }
@@ -578,7 +578,7 @@ struct CalendarPageView: View {
                 Button(action: save) {
                     Text("加入行程").font(.system(size: 11, weight: .bold)).foregroundColor(.black)
                         .padding(.horizontal, 10).padding(.vertical, 4)
-                        .background(Capsule().fill(Color.green)).contentShape(Capsule())
+                        .background(Capsule().fill(Color.flatGreen)).contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
                 .disabled(CalendarService.cleanTitle(newTitle).isEmpty)

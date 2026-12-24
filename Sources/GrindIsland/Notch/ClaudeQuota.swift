@@ -427,8 +427,8 @@ struct QuotaPageView: View {
     private static func tint(_ provider: String) -> Color {
         switch provider {
         case "claude": return tint
-        case "codex": return Color(red: 0.45, green: 0.85, blue: 0.65)
-        case "antigravity": return Color(red: 0.45, green: 0.66, blue: 1)
+        case "codex": return .flatGreen
+        case "antigravity": return .flatBlue
         default: return Color(white: 0.75)
         }
     }
@@ -456,7 +456,7 @@ struct QuotaPageView: View {
             GeometryReader { g in
                 ZStack(alignment: .leading) {
                     Capsule().fill(Color.white.opacity(0.1))
-                    Capsule().fill(color.gradient).frame(width: g.size.width * CGFloat(min(max(Double(used) / 100, 0.02), 1)))
+                    Capsule().fill(color).frame(width: g.size.width * CGFloat(min(max(Double(used) / 100, 0.02), 1)))
                 }
             }
             .frame(height: 3)
@@ -521,7 +521,7 @@ struct QuotaPageView: View {
             GeometryReader { g in
                 ZStack(alignment: .leading) {
                     Capsule().fill(Color.white.opacity(0.1))
-                    Capsule().fill(color.gradient).frame(width: g.size.width * CGFloat(min(max(Double(used ?? 0) / 100, 0.02), 1)))
+                    Capsule().fill(color).frame(width: g.size.width * CGFloat(min(max(Double(used ?? 0) / 100, 0.02), 1)))
                 }
             }
             .frame(height: 7)

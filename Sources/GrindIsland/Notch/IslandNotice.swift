@@ -37,7 +37,7 @@ struct DeviceRing: View {
     var line: CGFloat = 2.6
     @State private var shown: CGFloat = 0
 
-    private var tint: Color { (level ?? 100) <= 20 ? .red : .green }
+    private var tint: Color { (level ?? 100) <= 20 ? .red : .flatGreen }
 
     var body: some View {
         ZStack {
@@ -74,14 +74,12 @@ struct MeterBar: View {
 }
 
 /// A ring (like the phone's charging ring) that fills from empty to `percent` when it appears; charging: a bolt in the
-/// middle and a bright head that keeps running around the ring.
+/// middle.
 struct BatteryGauge: View {
     let percent: Int
     let charging: Bool
     let tint: Color
     @State private var level: CGFloat = 0
-    @State private var spin = false
-    @State private var glow = false
 
     var body: some View {
         ZStack {
@@ -89,16 +87,8 @@ struct BatteryGauge: View {
             Circle().trim(from: 0, to: level)
                 .stroke(tint, style: StrokeStyle(lineWidth: 3.2, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-                .shadow(color: tint.opacity(0.6), radius: 2)
             if charging {
-                Circle().trim(from: 0, to: 0.12)   // a glint chasing around the ring
-                    .stroke(Color.white.opacity(0.7), style: StrokeStyle(lineWidth: 3.2, lineCap: .round))
-                    .rotationEffect(.degrees(spin ? 270 : -90))
-                    .mask(Circle().trim(from: 0, to: level).stroke(lineWidth: 3.2).rotationEffect(.degrees(-90)))
-                // Lit, not dimmed: a bright bolt with a glow that breathes while it charges.
                 Image(systemName: "bolt.fill").font(.system(size: 14, weight: .bold)).foregroundColor(.white)
-                    .shadow(color: tint, radius: glow ? 5 : 2)
-                    .shadow(color: tint.opacity(0.8), radius: glow ? 9 : 3)
             } else {
                 Image(systemName: "exclamationmark").font(.system(size: 14, weight: .heavy)).foregroundColor(tint)
             }
@@ -106,10 +96,6 @@ struct BatteryGauge: View {
         .frame(width: 30, height: 30)
         .onAppear {
             withAnimation(.easeOut(duration: 0.6).delay(0.15)) { level = CGFloat(min(max(percent, 0), 100)) / 100 }
-            if charging {
-                withAnimation(.linear(duration: 1.4).delay(0.75).repeatForever(autoreverses: false)) { spin = true }
-                withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { glow = true }
-            }
         }
     }
 }

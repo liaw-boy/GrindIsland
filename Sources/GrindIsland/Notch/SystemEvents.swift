@@ -80,7 +80,7 @@ final class SystemEvents {
         guard let old = old, old.online != new.online else { return nil }
         if !new.online { return IslandNotice(icon: "wifi.slash", tint: .orange, title: String(localized: "網路"), detail: String(localized: "已中斷連線"), trailing: String(localized: "離線")) }
         let icon = new.kind == "Wi-Fi" ? "wifi" : new.kind == String(localized: "有線網路") ? "cable.connector" : "network"
-        return IslandNotice(icon: icon, tint: .green, title: String(localized: "網路"), detail: String(localized: "已連線（\(new.kind)）"), trailing: "✓")
+        return IslandNotice(icon: icon, tint: .flatGreen, title: String(localized: "網路"), detail: String(localized: "已連線（\(new.kind)）"), trailing: "✓")
     }
 
     static func displayNotice(old: [String], new: [String]) -> IslandNotice? {
@@ -96,7 +96,7 @@ final class SystemEvents {
     }
 
     static func lowPowerNotice(_ on: Bool) -> IslandNotice {
-        IslandNotice(icon: "leaf.fill", tint: on ? .yellow : .white, title: String(localized: "低耗電模式"), detail: on ? String(localized: "已開啟") : String(localized: "已關閉"), trailing: on ? String(localized: "開") : String(localized: "關"))
+        IslandNotice(icon: "leaf.fill", tint: on ? .flatYellow : .white, title: String(localized: "低耗電模式"), detail: on ? String(localized: "已開啟") : String(localized: "已關閉"), trailing: on ? String(localized: "開") : String(localized: "關"))
     }
 
     /// Only when it gets worse into "serious" or "critical" (the Mac is slowing itself down).

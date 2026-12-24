@@ -18,18 +18,6 @@ struct SettingsView: View {
             case .about: return "info.circle"
             }
         }
-        var tint: Color {
-            switch self {
-            case .general: return .blue
-            case .features: return .indigo
-            case .lyrics: return .pink
-            case .notices: return .orange
-            case .shelf: return .teal
-            case .privacy: return .green
-            case .permissions: return .cyan
-            case .about: return .gray
-            }
-        }
     }
 
     @ObservedObject private var s = AppSettings.shared
@@ -69,10 +57,10 @@ struct SettingsView: View {
     var body: some View {
         HStack(spacing: 0) {
             sidebar
-            Rectangle().fill(Color.white.opacity(0.06)).frame(width: 1)
+            Rectangle().fill(Color.primary.opacity(0.1)).frame(width: 1)
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text(LocalizedStringKey(page.rawValue)).font(.system(size: 22, weight: .bold)).foregroundColor(.white)
+                    Text(LocalizedStringKey(page.rawValue)).font(.system(size: 22, weight: .bold))
                     content
                 }
                 .padding(.horizontal, 24).padding(.top, 34).padding(.bottom, 24)
@@ -84,13 +72,12 @@ struct SettingsView: View {
         }
         .toggleStyle(IslandSwitch())
         .font(.system(size: 13))
-        .foregroundColor(.white)
+        .foregroundColor(.primary)
         .frame(width: 780, height: 600)
-        .background(Color(white: 0.115))
-        .environment(\.colorScheme, .dark)
+        .background(Color(nsColor: .windowBackgroundColor))
     }
 
-    /// Like the island's tab bar: white glyphs, the chosen page on a pill that slides to it.
+    /// Like the island's tab bar: the chosen page on a pill that slides to it.
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 8) {
@@ -102,15 +89,15 @@ struct SettingsView: View {
                 Button { withAnimation(K.spring) { page = p } } label: {
                 HStack(spacing: 10) {
                     Image(systemName: p.icon).font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(page == p ? p.tint : .white.opacity(0.55)).frame(width: 18)
+                        .foregroundColor(page == p ? K.accent : K.secondary).frame(width: 18)
                     Text(LocalizedStringKey(p.rawValue)).font(.system(size: 13, weight: page == p ? .semibold : .regular))
-                        .foregroundColor(page == p ? .white : .white.opacity(0.7))
+                        .foregroundColor(page == p ? .primary : .primary.opacity(0.75))
                     Spacer()
                 }
                 .padding(.horizontal, 10).padding(.vertical, 7)
                 .background {
                     if page == p {
-                        RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.1))
+                        RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.1))
                             .matchedGeometryEffect(id: "side", in: sideNS)
                     }
                 }
@@ -120,11 +107,11 @@ struct SettingsView: View {
                 .accessibilityAddTraits(page == p ? .isSelected : [])
             }
             Spacer()
-            Text(Self.version).font(.system(size: 10)).foregroundColor(.white.opacity(0.3)).padding(12)
+            Text(Self.version).font(.system(size: 10)).foregroundColor(K.secondary).padding(12)
         }
         .padding(.horizontal, 8)
         .frame(width: 196)
-        .background(Color(white: 0.085))
+        .background(Color.primary.opacity(0.03))
     }
 
     @ViewBuilder private var content: some View {
@@ -347,7 +334,7 @@ struct SettingsView: View {
                     } else {
                         HStack(alignment: .top) {
                             Text("需要 UsageView 提供額度：安裝後在它的設定打開「從 Claude Code 狀態列讀取額度」，用一次 Claude Code 就會出現。")
-                                .font(.system(size: 11)).foregroundColor(.orange).fixedSize(horizontal: false, vertical: true)
+                                .font(.system(size: 11)).foregroundColor(.flatAmber).fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: 8)
                             Button("取得 UsageView") {
                                 if let u = URL(string: "https://github.com/liaw-boy/UsageView") { NSWorkspace.shared.open(u) }
@@ -368,7 +355,7 @@ struct SettingsView: View {
                 }
                 if s.takeOverMediaKeys && !axTrusted {
                     HStack {
-                        Text("尚未允許輔助使用，按鍵仍由系統處理").font(.system(size: 11)).foregroundColor(.orange)
+                        Text("尚未允許輔助使用，按鍵仍由系統處理").font(.system(size: 11)).foregroundColor(.flatAmber)
                         Spacer()
                         Button("打開設定") {
                             if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") { NSWorkspace.shared.open(u) }
@@ -422,7 +409,7 @@ struct SettingsView: View {
             }
             card("只讀取、不另外儲存") {
                 Text("截圖暫存區、行事曆與提醒事項、系統資訊、Claude 額度（UsageView 寫在 ~/.claude 的額度檔）：都是需要時才讀，不複製也不另外保存（截圖的「自動清除」打開時，舊截圖會移到垃圾桶）。會連網的只有三處：歌詞查詢把歌名與歌手送到網易雲音樂或 LRCLIB、播放 Spotify 時從 Spotify 的圖片伺服器下載封面，以及每天到 GitHub 檢查新版本；其餘資料都不會離開這台 Mac。")
-                    .font(.system(size: 12)).foregroundColor(.white.opacity(0.75)).fixedSize(horizontal: false, vertical: true)
+                    .font(.system(size: 12)).foregroundColor(.primary.opacity(0.8)).fixedSize(horizontal: false, vertical: true)
             }
             card("權限與設定") {
                 HStack {
@@ -518,10 +505,10 @@ struct SettingsView: View {
 
     // MARK: Building blocks
 
-    /// Like the island's system-page cards: translucent white on black, continuous corners.
+    /// Like the island's system-page cards: a flat tint, continuous corners.
     private func card<C: View>(_ title: LocalizedStringKey, @ViewBuilder _ c: () -> C) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.system(size: 11, weight: .semibold)).foregroundColor(.white.opacity(0.45)).textCase(.uppercase)
+            Text(title).font(.system(size: 11, weight: .semibold)).foregroundColor(K.secondary).textCase(.uppercase)
             VStack(alignment: .leading, spacing: 12) { c() }
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -549,7 +536,7 @@ struct SettingsView: View {
     }
 
     private func hint(_ t: LocalizedStringKey) -> some View {
-        Text(t).font(.system(size: 11)).foregroundColor(.white.opacity(0.4)).fixedSize(horizontal: false, vertical: true)
+        Text(t).font(.system(size: 11)).foregroundColor(K.secondary).fixedSize(horizontal: false, vertical: true)
     }
 
 }
@@ -565,8 +552,6 @@ final class SettingsWindowController {
             w.titleVisibility = .hidden
             w.titlebarAppearsTransparent = true
             w.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]
-            w.appearance = NSAppearance(named: .darkAqua)
-            w.backgroundColor = NSColor(white: 0.115, alpha: 1)
             w.isMovableByWindowBackground = true
             w.isReleasedWhenClosed = false
             w.center()

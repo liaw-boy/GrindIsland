@@ -74,8 +74,8 @@ final class FocusTimer: ObservableObject {
     @Published private(set) var now = Date()
     private var ticker: Timer?
 
-    static let focusTint = Color(red: 1.0, green: 0.45, blue: 0.35)
-    static let restTint = Color(red: 0.35, green: 0.8, blue: 1.0)
+    static let focusTint = Color(red: 0.91, green: 0.52, blue: 0.42)
+    static let restTint = Color.flatBlue
     var tint: Color { clock.phase == .focus ? Self.focusTint : Self.restTint }
 
     func start(_ p: FocusClock.Preset) { clock.start(p, at: Date()); run() }

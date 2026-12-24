@@ -77,9 +77,9 @@ struct NowPlayingView: View {
         Button(action: { settings.showTranslation.toggle() }) {
             Text("譯")
                 .font(.system(size: 11, weight: .bold))
-                .foregroundColor(settings.showTranslation ? Color(red: 0.35, green: 0.8, blue: 1.0) : Color.white.opacity(0.55))
+                .foregroundColor(settings.showTranslation ? Color.flatBlue : Color.white.opacity(0.55))
                 .frame(width: 22, height: 18)
-                .background(settings.showTranslation ? Color.cyan.opacity(0.2) : Color.white.opacity(0.08))
+                .background(settings.showTranslation ? Color.flatBlue.opacity(0.2) : Color.white.opacity(0.08))
                 .cornerRadius(4)
                 .overlay(alignment: .topTrailing) {
                     if lyrics.translationIsMachine {
@@ -156,7 +156,7 @@ struct NowPlayingView: View {
                 Button(action: { music.toggleFavorite() }) {
                     Image(systemName: music.isFavorited ? "heart.fill" : "heart")
                         .font(.system(size: 14))
-                        .foregroundColor(music.isFavorited ? Color(red: 1.0, green: 0.35, blue: 0.5) : .white.opacity(0.8))
+                        .foregroundColor(music.isFavorited ? .flatRose : .white.opacity(0.8))
                         .frame(width: 22, height: 22)
                         .contentShape(Rectangle())
                 }

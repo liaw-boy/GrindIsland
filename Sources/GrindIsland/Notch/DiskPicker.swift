@@ -73,9 +73,9 @@ struct DiskPickerView: View {
                 Text("退出哪一個？").font(.system(size: 10.5, weight: .semibold)).foregroundColor(.white.opacity(0.75))
                 Spacer(minLength: 4)
                 Button(action: { eject(disks.map(\.url)) }) {
-                    Text("全部退出").font(.system(size: 10, weight: .semibold)).foregroundColor(.cyan)
+                    Text("全部退出").font(.system(size: 10, weight: .semibold)).foregroundColor(.flatBlue)
                         .padding(.horizontal, 8).frame(height: 20)
-                        .background(Capsule().fill(Color.cyan.opacity(0.16)))
+                        .background(Capsule().fill(Color.flatBlue.opacity(0.16)))
                         .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
@@ -92,7 +92,7 @@ struct DiskPickerView: View {
     private func row(_ d: EjectableDisk) -> some View {
         Button(action: { eject([d.url]) }) {
             HStack(spacing: 8) {
-                Image(systemName: d.icon).font(.system(size: 13.5, weight: .semibold)).foregroundColor(.cyan).frame(width: 20)
+                Image(systemName: d.icon).font(.system(size: 13.5, weight: .semibold)).foregroundColor(.flatBlue).frame(width: 20)
                 Text(d.name).font(.system(size: 12, weight: .semibold)).foregroundColor(.white).lineLimit(1).truncationMode(.middle)
                 if let b = d.bytes {
                     Text(ByteCountFormatter.string(fromByteCount: b, countStyle: .file))

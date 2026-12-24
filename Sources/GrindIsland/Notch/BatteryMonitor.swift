@@ -54,7 +54,7 @@ final class BatteryMonitor {
     static func notice(from old: Reading?, to new: Reading) -> IslandNotice? {
         guard let old = old else { return nil }
         if new.onAC && !old.onAC {
-            return IslandNotice(icon: "battery.100percent.bolt", tint: Color(red: 0.4, green: 0.87, blue: 0.5),
+            return IslandNotice(icon: "battery.100percent.bolt", tint: .flatGreen,
                                 title: String(localized: "充電中"), detail: String(localized: "已接上電源"), trailing: "\(new.percent)%",
                                 battery: new.percent, charging: true)
         }
