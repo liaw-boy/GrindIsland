@@ -22,6 +22,19 @@ final class ParseLRCTests: XCTestCase {
                        "the offset belongs in the head")
     }
 
+    func testAHugeLineIsCut() {
+        // Also when it is one single character with very many combining marks.
+        for long in [String(repeating: "啦", count: 60_000), "a" + String(repeating: "\u{301}", count: 90_000)] {
+            let line = LyricService.parseLRC(lrc: "[00:01.00]" + long, translationLrc: "[00:01.00]" + long).lines.first
+            XCTAssertEqual(line?.text.unicodeScalars.count, LyricService.maxLineScalars)
+            XCTAssertEqual(line?.translation?.unicodeScalars.count, LyricService.maxLineScalars)
+        }
+        let dashes = "[00:01.00]" + String(repeating: "-", count: 190_000)
+        let start = Date()
+        XCTAssertEqual(LyricService.parseLRC(lrc: dashes + "\n[00:02.00]kept\r\n", translationLrc: dashes).lines.map(\.text), ["kept"])
+        XCTAssertLessThan(Date().timeIntervalSince(start), 1)
+    }
+
     func testAByteOrderMarkDoesNotCostTheFirstLine() {
         XCTAssertEqual(LyricService.parseLRC(lrc: "\u{FEFF}[00:01.00]first\n[00:02.00]second", translationLrc: nil).lines.map(\.text), ["first", "second"])
     }

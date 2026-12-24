@@ -533,7 +533,8 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
             times.append(min * 60 + sec + frac)
             rest = rest[m.range.upperBound...]
         }
-        return times.isEmpty ? nil : (times, rest.trimmingCharacters(in: .whitespacesAndNewlines))   // also a CRLF file's \r
+        // Cut by scalars: one character can carry any number of combining marks. Trimming also takes a CRLF file's \r.
+        return times.isEmpty ? nil : (times, String(rest.unicodeScalars.prefix(maxLineScalars)).trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     private static func isLyricText(_ text: String) -> Bool {
@@ -545,6 +546,8 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
     static let maxLRCBytes = 200_000, maxLRCLines = 2_000
     /// Lines looked at, also blank and useless ones.
     static let maxFileLines = 4_000
+    /// Text kept of one line: it is checked and laid out whole on the main thread.
+    static let maxLineScalars = 500
     /// One answer of a lyric service: a search lists about 20 songs with their whole lyrics.
     static let maxAnswerBytes = 4_000_000
 
@@ -614,9 +617,11 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
         return LyricDoc(lines: finalLines)
     }
 
+    private static let placeholderScalars = CharacterSet.punctuationCharacters.union(.whitespaces).union(.symbols)
+
     /// A line with no words, only a dash or dots ("-", "—", "…"): a slot some files keep for a notice.
     static func isPlaceholder(_ text: String) -> Bool {
-        text.unicodeScalars.allSatisfy { CharacterSet.punctuationCharacters.union(.whitespaces).union(.symbols).contains($0) }
+        text.unicodeScalars.allSatisfy(placeholderScalars.contains)
             && !text.contains("♪")   // a music note marks a pause on purpose
     }
 
