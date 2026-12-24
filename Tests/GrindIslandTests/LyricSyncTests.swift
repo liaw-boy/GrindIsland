@@ -17,6 +17,15 @@ final class LyricSyncTests: XCTestCase {
         XCTAssertTrue(condition(), what, line: line)
     }
 
+    private func island() -> (NSView, NSPanel) {
+        let host = NSHostingView(rootView: NotchRootView().environmentObject(NotchGeometry.shared))
+        let w = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 640, height: 300), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        w.isReleasedWhenClosed = false
+        w.contentView = host
+        return (host, w)
+    }
+    private func tickers(_ v: NSView) -> [TickView] { (v as? TickView).map { [$0] } ?? v.subviews.flatMap(tickers) }
+
     private func load(_ lrc: String) {
         lyrics.payloadMemo["v1|Demo Song|Demo Artist|200"] = LyricPayload(lrc: lrc, translation: nil)
         lyrics.fetchLyrics(title: "Demo Song", artist: "Demo Artist", duration: 200)
@@ -43,12 +52,8 @@ final class LyricSyncTests: XCTestCase {
         AppSettings.shared.lyricLead = 0
         music.hasTrack = true
         load("[00:00.00]one\n[00:04.00]two")
-        let host = NSHostingView(rootView: NotchRootView().environmentObject(NotchGeometry.shared))
-        let w = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 640, height: 300), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        w.isReleasedWhenClosed = false
-        w.contentView = host
+        let (host, w) = island()
         defer { w.contentView = nil }
-        func tickers(_ v: NSView) -> [TickView] { (v as? TickView).map { [$0] } ?? v.subviews.flatMap(tickers) }
 
         music.isPlaying = true
         settled("the sweep moves") { tickers(host).contains { !$0.paused } }
@@ -61,6 +66,40 @@ final class LyricSyncTests: XCTestCase {
         music.anchor(at: 60)
         XCTAssertEqual(lyrics.compactLineIndex, 1, "a seek while paused, at once: a later update of another kind would hide a missing one")
         XCTAssertTrue(tickers(host).allSatisfy(\.paused))
+    }
+
+    func testTheDotsOfAPausedInterludeStandStillButFollowASeek() throws {
+        guard NSScreen.main != nil else { throw XCTSkip("no display") }
+        let hadTrack = music.hasTrack
+        defer { music.hasTrack = hadTrack; music.anchor(at: 0) }
+        music.hasTrack = true
+        load("[00:00.00]one\n[01:40.00]two")
+        music.anchor(at: 30)
+        XCTAssertTrue(lyrics.isInterlude, "precondition")
+        let (host, w) = island()
+        defer { w.contentView = nil }
+        settled("still") { !tickers(host).isEmpty && tickers(host).allSatisfy(\.paused) }
+        let before = lyrics.interludeProgress
+        music.anchor(at: 60)
+        XCTAssertGreaterThan(lyrics.interludeProgress, before + 0.2)
+        XCTAssertEqual(lyrics.interludeProgress, lyrics.liveInterludeProgress(), accuracy: 0.001)
+    }
+
+    func testAPausedLongLineStopsScrollingAndTurnsPages() throws {
+        guard NSScreen.main != nil else { throw XCTSkip("no display") }
+        let text = "A very long demo line that cannot fit into such a narrow box, really"
+        let host = NSHostingView(rootView: FlowingKaraokeView(text: text, progress: 0.4, paused: true).frame(width: 200))
+        let w = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 200, height: 40), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        w.isReleasedWhenClosed = false
+        w.contentView = host
+        defer { w.contentView = nil }
+        settled("5 frames a second") { tickers(host).map(\.fps) == [5] }
+        XCTAssertEqual(tickers(host).first?.link?.preferredFrameRateRange.maximum, 5, "also the running link")
+        XCTAssertEqual(tickers(host).first?.paused, false, "the pages still turn")
+        // Scrolls on until its beginning comes round, so nothing jumps.
+        XCTAssertEqual(FlowingKaraokeView.untilTheBeginning(elapsed: 0.5, travel: 340), 0, "has not left it yet")
+        XCTAssertEqual(FlowingKaraokeView.untilTheBeginning(elapsed: 0.8 + 4, travel: 340), 6, accuracy: 0.001)
+        XCTAssertEqual(FlowingKaraokeView.untilTheBeginning(elapsed: 0.8 + 13, travel: 340), 7, accuracy: 0.001)
     }
 
     func testLongTextTurnsPagesWithReduceMotion() {

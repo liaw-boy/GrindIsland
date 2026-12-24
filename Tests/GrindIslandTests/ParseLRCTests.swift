@@ -14,6 +14,14 @@ final class ParseLRCTests: XCTestCase {
         XCTAssertEqual(LyricService.parseLRC(lrc: "[00:01.00]a", translationLrc: huge).lines.map(\.translation), [nil])
     }
 
+    func testOnlyTheFirstLinesOfAHugeFileAreRead() {
+        let blank = String(repeating: "\n", count: LyricService.maxFileLines)
+        XCTAssertTrue(LyricService.parseLRC(lrc: blank + "[00:01.00]too far down", translationLrc: nil).lines.isEmpty)
+        XCTAssertEqual(LyricService.parseLRC(lrc: String(blank.dropLast()) + "[00:01.00]last\n\n", translationLrc: nil).lines.map(\.text), ["last"])
+        XCTAssertEqual(LyricService.parseLRC(lrc: String(repeating: "\n", count: 50) + "[offset:500]\n[00:01.00]a", translationLrc: nil).lines.map(\.startTime), [1],
+                       "the offset belongs in the head")
+    }
+
     func testAByteOrderMarkDoesNotCostTheFirstLine() {
         XCTAssertEqual(LyricService.parseLRC(lrc: "\u{FEFF}[00:01.00]first\n[00:02.00]second", translationLrc: nil).lines.map(\.text), ["first", "second"])
     }

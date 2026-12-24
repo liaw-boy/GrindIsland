@@ -87,6 +87,8 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
     @Published public var isIntro: Bool = false
     /// A long instrumental between two lines (the compact row shows breathing dots instead of the old line).
     @Published public var isInterlude: Bool = false
+    /// How far through it, only while paused (a seek then redraws the dots, which take no frames).
+    @Published public var interludeProgress: CGFloat = 0
     /// The translations are on-device machine translations (the source had none), not human ones.
     @Published public var translationIsMachine: Bool = false
     /// True from the moment a track change starts a lyric search until it finishes (found or not).
@@ -252,6 +254,10 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
             if !MusicTracker.shared.isPlaying, c.progress != compactLineProgress { compactLineProgress = c.progress }
             let interlude = pos >= compact.lines[0].startTime && compact.lines[c.index].isInterlude(at: pos)
             if interlude != isInterlude { isInterlude = interlude }
+            if interlude, !MusicTracker.shared.isPlaying {
+                let p = liveInterludeProgress()
+                if p != interludeProgress { interludeProgress = p }
+            }
         }
 
         let intro = pos < doc.lines[0].startTime
@@ -534,19 +540,27 @@ public final class LyricService: ObservableObject, @unchecked Sendable {
     /// Real lyric files are a few KB and a few hundred lines; anything far bigger is broken or hostile
     /// (the translation match below compares every line with every translation).
     static let maxLRCBytes = 200_000, maxLRCLines = 2_000
+    /// Lines looked at, also blank and useless ones.
+    static let maxFileLines = 4_000
     /// One answer of a lyric service: a search lists about 20 songs with their whole lyrics.
     static let maxAnswerBytes = 4_000_000
 
     /// `[offset:+500]` in a file's head, in seconds: all its lines come that much earlier. nil when it has none.
     private static func offset(_ lines: [String]) -> Double? {
-        lines.lazy.compactMap { $0.firstMatch(of: #/^\uFEFF?\[offset:\s*([+-]?[0-9]{1,5})\s*\]/#.ignoresCase()).flatMap { Double($0.1) } }
+        let tag = #/^\uFEFF?\[offset:\s*([+-]?[0-9]{1,5})\s*\]/#.ignoresCase()
+        return lines.prefix(40).lazy.compactMap { $0.firstMatch(of: tag).flatMap { Double($0.1) } }
             .first.map { $0 / 1000 }
+    }
+
+    private static func fileLines(_ text: String) -> [String] {
+        text.utf8.split(separator: UInt8(ascii: "\n"), maxSplits: maxFileLines, omittingEmptySubsequences: false)
+            .prefix(maxFileLines).map { String(Substring($0)) }
     }
 
     static func parseLRC(lrc: String, translationLrc: String?) -> LyricDoc {
         guard lrc.utf8.count <= maxLRCBytes else { return LyricDoc(lines: []) }
         let translationLrc = (translationLrc?.utf8.count ?? 0) <= maxLRCBytes ? translationLrc : nil
-        let lines = lrc.components(separatedBy: "\n"), translated = (translationLrc ?? "").components(separatedBy: "\n")
+        let lines = fileLines(lrc), translated = fileLines(translationLrc ?? "")
         let early = offset(lines) ?? 0, translationEarly = offset(translated) ?? early   // the times are the same ones
         var rawLines: [(time: Double, text: String)] = []
         for line in lines where rawLines.count < maxLRCLines {

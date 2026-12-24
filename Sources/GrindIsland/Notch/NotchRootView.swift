@@ -640,7 +640,8 @@ public struct NotchRootView: View {
                         .font(.system(size: 11.5, weight: .medium)).foregroundColor(.white).lineLimit(1)
                 }
             } else if lyricService.isInterlude {
-                InterludeDots(tint: tint, progress: { lyricService.liveInterludeProgress() })
+                InterludeDots(tint: tint, paused: !musicTracker.isPlaying,
+                              progress: { musicTracker.isPlaying ? lyricService.liveInterludeProgress() : lyricService.interludeProgress })
             } else if lyricService.isIntro, lyricService.compactLyrics?.lines.isEmpty == false {
                 // Intro: no lyric yet, so just the song title.
                 Text(musicTracker.currentTrack.title)
@@ -663,13 +664,13 @@ public struct NotchRootView: View {
                     HStack(spacing: 0) {
                         FlowingKaraokeView(
                             text: line.text, progress: progress, progressProvider: live,
-                            fontSize: 13 * so, highlight: tint, weight: .semibold, centered: true
+                            fontSize: 13 * so, highlight: tint, weight: .semibold, centered: true, paused: live == nil
                         )
                         .frame(width: half)
                         Color.clear.frame(width: 13)   // gap between the two halves (no divider line)
                         FlowingKaraokeView(
                             text: tr, progress: progress, progressProvider: live,
-                            fontSize: 13 * so, highlight: tint.opacity(0.75), weight: .semibold, centered: true
+                            fontSize: 13 * so, highlight: tint.opacity(0.75), weight: .semibold, centered: true, paused: live == nil
                         )
                         .frame(width: half)
                     }
@@ -682,7 +683,7 @@ public struct NotchRootView: View {
                         fontSize: 13 * so,
                         highlight: tint,
                         weight: .semibold,
-                        centered: true
+                        centered: true, paused: live == nil
                     )
                     .frame(width: width - 44)
 
@@ -690,7 +691,7 @@ public struct NotchRootView: View {
                         // Same marquee as the lyric when the translation is wider than the row.
                         FlowingKaraokeView(
                             text: tr, progress: progress, progressProvider: live,
-                            fontSize: 13 * so, highlight: tint.opacity(0.7), weight: .semibold, centered: true
+                            fontSize: 13 * so, highlight: tint.opacity(0.7), weight: .semibold, centered: true, paused: live == nil
                         )
                         .frame(width: width - 44)
                     }
@@ -896,10 +897,11 @@ private struct IslandContentEffect: ViewModifier {
 /// Instrumental break: three dots that light up one after another over the break.
 private struct InterludeDots: View {
     let tint: Color
+    let paused: Bool
     let progress: () -> CGFloat
 
     var body: some View {
-        FrameTimeline(fps: 5) { _ in   // a dot takes seconds to fill
+        FrameTimeline(fps: 5, paused: paused) { _ in   // a dot takes seconds to fill
             let p = progress()
             HStack(spacing: 6) {
                 ForEach(0..<3, id: \.self) { i in

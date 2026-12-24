@@ -29,7 +29,7 @@ private struct FrameTicker: NSViewRepresentable {
 
 /// The link belongs to the view, so it follows it to another display and ends with it.
 final class TickView: NSView {
-    var fps: Float = 30
+    var fps: Float = 30 { didSet { if fps != oldValue { setRate() } } }
     var onTick: () -> Void = {}
     var paused = false { didSet { link?.isPaused = paused } }
     private(set) var link: CADisplayLink?
@@ -39,11 +39,12 @@ final class TickView: NSView {
         link = nil
         guard window != nil else { return }
         let l = displayLink(target: self, selector: #selector(tick))
-        l.preferredFrameRateRange = CAFrameRateRange(minimum: fps / 2, maximum: fps, preferred: fps)
         l.isPaused = paused
         l.add(to: .main, forMode: .common)
         link = l
+        setRate()
     }
+    private func setRate() { link?.preferredFrameRateRange = CAFrameRateRange(minimum: fps / 2, maximum: fps, preferred: fps) }
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
     @objc private func tick() { onTick() }

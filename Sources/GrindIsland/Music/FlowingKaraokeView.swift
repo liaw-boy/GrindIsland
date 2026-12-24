@@ -2,7 +2,7 @@ import SwiftUI
 
 /// One lyric line with a left-to-right sweep highlight. Short lines sit centered; lines wider than the
 /// available space scroll as a looping marquee (starting from the beginning for every new line), or turn over in
-/// pages with Reduce Motion on.
+/// pages with Reduce Motion on, or while the music is paused (once the scrolling has come round to the beginning).
 public struct FlowingKaraokeView: View {
     public let text: String
     public let translation: String?
@@ -13,6 +13,7 @@ public struct FlowingKaraokeView: View {
     public let highlight: Color
     public let weight: Font.Weight
     public let centered: Bool
+    public let paused: Bool
 
     public init(
         text: String,
@@ -22,7 +23,8 @@ public struct FlowingKaraokeView: View {
         fontSize: CGFloat = 13.5,
         highlight: Color = .white,
         weight: Font.Weight = .bold,
-        centered: Bool = false
+        centered: Bool = false,
+        paused: Bool = false
     ) {
         self.text = text
         self.translation = translation
@@ -32,11 +34,13 @@ public struct FlowingKaraokeView: View {
         self.highlight = highlight
         self.weight = weight
         self.centered = centered
+        self.paused = paused
     }
 
     @State private var textW: CGFloat = 0
     @State private var boxW: CGFloat = 0
     @State private var startDate = Date()
+    @State private var resting = false   // paused, and the scrolling has come round
 
     static let marqueeSpeed: Double = 34   // pt per second
     private let marqueeGap: CGFloat = 44
@@ -51,6 +55,12 @@ public struct FlowingKaraokeView: View {
         return fadeInset - min(CGFloat(Int(max(elapsed, 0) / pageSeconds) % pages) * step, last)
     }
     static let pageSeconds: Double = 2
+
+    /// Seconds until the scrolling text stands at its beginning again.
+    static func untilTheBeginning(elapsed: Double, travel: CGFloat) -> Double {
+        let gone = (elapsed - marqueeDelay) * marqueeSpeed, loop = Double(max(travel, 1))
+        return gone <= 0 ? 0 : ((gone / loop).rounded(.up) * loop - gone) / marqueeSpeed
+    }
 
     private struct WKey: PreferenceKey {
         static var defaultValue: CGFloat = 0
@@ -96,6 +106,9 @@ public struct FlowingKaraokeView: View {
     }
 
     public var body: some View {
+        let paged = resting || Motion.isReduced()
+        // 30 fps: the sweep looks the same as at 120. Pages only turn every 2 s; playing, the sweep still moves on them.
+        let fps: Float = !(paged && overflows) ? 30 : progressProvider == nil ? 5 : 10
         VStack(alignment: centered ? .center : .leading, spacing: 3) {
             // The container only reserves one line of height and takes the width it is given. The (possibly
             // much wider) text is an overlay, so it can never enlarge the container or spill outside it.
@@ -104,13 +117,12 @@ public struct FlowingKaraokeView: View {
                 .opacity(0)
                 .frame(maxWidth: .infinity)
                 .overlay(alignment: .leading) {
-                    FrameTimeline(fps: 30, paused: progressProvider == nil && !overflows) { now in   // 30 fps: the sweep looks the same as at 120
+                    FrameTimeline(fps: fps, paused: progressProvider == nil && !overflows) { now in
                         let p = progressProvider?() ?? progress
                         let elapsed = now.timeIntervalSince(startDate)
                         let travel = textW + marqueeGap
                         let shift = CGFloat(max(elapsed - Self.marqueeDelay, 0) * Self.marqueeSpeed)
                             .truncatingRemainder(dividingBy: max(travel, 1))
-                        let paged = Motion.isReduced()
                         let scrolled = paged ? Self.pagedOffset(elapsed: elapsed, textW: textW, boxW: boxW) : Self.fadeInset - shift
 
                         HStack(spacing: marqueeGap) {
@@ -127,6 +139,14 @@ public struct FlowingKaraokeView: View {
                 .clipped()
                 .mask(edgeFade)
                 .onChange(of: text) { startDate = Date() }
+                .task(id: paused ? text : nil) {
+                    if resting { resting = false; startDate = Date() }
+                    guard paused else { return }
+                    let wait = Self.untilTheBeginning(elapsed: Date().timeIntervalSince(startDate), travel: textW + marqueeGap)
+                    if wait > 0 { do { try await Task.sleep(for: .seconds(wait)) } catch { return } }   // playing again, or another line
+                    startDate = Date()
+                    resting = true
+                }
 
             if let trans = translation, !trans.isEmpty {
                 Text(trans)
