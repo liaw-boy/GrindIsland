@@ -14,9 +14,10 @@ final class SettingsWindowTests: XCTestCase {
 
     func testNothingInTheWindowRunsOnceItIsClosed() {
         var ticks = 0
-        let w = SettingsWindowController.makeWindow(), frame = w.frame
+        let w = SettingsWindowController.makeWindow()
         autoreleasepool { SettingsWindowController.put(NSHostingController(rootView: Ticking { ticks += 1 }), in: w) }
         wait(0.5)
+        let frame = w.frame
         XCTAssertGreaterThan(ticks, 0, "precondition")
         w.close()
         wait(1.5)
