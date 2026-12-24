@@ -48,10 +48,10 @@ struct ControlsView: View {
                 tile("rectangle.inset.filled", String(localized: "全螢幕截圖")) { recorder.screenshot(.screen) }
                 tile("camera.viewfinder", String(localized: "選取截圖")) { recorder.screenshot(.pick) }
                 tile("text.viewfinder", String(localized: "擷取文字")) { TextGrabber.shared.grab() }
-                if settings.screenRecording || recorder.recording {   // turned off in settings: no button that does nothing
+                if settings.screenRecording || recorder.busy {   // turned off in settings: no button that does nothing
                     tile(recorder.recording ? "stop.fill" : "record.circle", recorder.recording
-                         ? ScreenRecorder.elapsed(recorder.elapsed) : String(localized: "螢幕錄影（按鈕）", defaultValue: "螢幕錄影"),
-                         tint: .red, on: recorder.recording) { recorder.toggle() }
+                         ? ScreenRecorder.elapsed(recorder.elapsed) : recorder.starting ? String(localized: "準備錄影") : String(localized: "螢幕錄影（按鈕）", defaultValue: "螢幕錄影"),
+                         tint: .red, on: recorder.busy) { recorder.toggle() }
                 }
                 tile(muted ? "speaker.slash.fill" : "speaker.fill", muted ? String(localized: "已靜音") : String(localized: "靜音"), on: muted) {
                     guard let dev = MediaKeys.Audio.defaultOutput() else { return }

@@ -223,6 +223,8 @@
 "無法錄影" = "Couldn't Record";
 "螢幕錄影 %@.mov" = "Screen Recording %@.mov";
 "錄影已儲存" = "Recording Saved";
+"錄影已取消" = "Recording Cancelled";
+"準備錄影" = "Starting…";
 "錄影未儲存" = "Recording Not Saved";
 "錄影中斷" = "Recording Interrupted";
 "中斷前的部分已儲存（磁碟空間不足？）" = "The part before it broke off is saved (disk full?)";

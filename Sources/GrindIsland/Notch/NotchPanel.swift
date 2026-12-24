@@ -152,12 +152,18 @@ public final class NotchPanel: NSPanel {
     private var outsideSince: Date?
     /// Seconds the pointer may stay outside the expanded island before it collapses: short once the pointer has
     /// been on the island (it collapses as you leave), longer if it never was (opened from the menu, say).
-    /// nil: stay open whatever the pointer does, because a menu is open or the add-event form is being filled in. Not
-    /// any more once another app has the keyboard (⌘-Tab): the open island would keep Esc and ⌥1–7 from that app. The
-    /// typed text is safe in `EventDraft`.
-    static func collapseDelay(menuOpen: Bool, formOpen: Bool, hasKeyboard: Bool, pointerEntered: Bool) -> TimeInterval? {
-        menuOpen || (formOpen && hasKeyboard) ? nil : pointerEntered ? 0.35 : 2.5
+    /// nil: no countdown, because the pointer is on the island, a menu is open or the add-event form is being filled in.
+    /// Once another app has taken the keyboard from the form (⌘-Tab), it counts down even under the pointer: the open
+    /// island would keep Esc and ⌥1–7 from that app. The typed text is safe in `EventDraft`. A form that has not got
+    /// the keyboard yet has lost nothing.
+    static func collapseDelay(menuOpen: Bool, formOpen: Bool, hasKeyboard: Bool, hadKeyboard: Bool,
+                              pointerInside: Bool, pointerEntered: Bool) -> TimeInterval? {
+        if menuOpen || (formOpen && hasKeyboard) { return nil }
+        if pointerInside && !(formOpen && hadKeyboard) { return nil }
+        return pointerEntered ? 0.35 : 2.5
     }
+    private var hadKeyboard = false   // since the form opened
+    public override func becomeKey() { super.becomeKey(); hadKeyboard = true }
     private var pointerEntered = false
     /// A menu opened from the island (Taildrop targets, a file's context menu) sits outside it: while it is open the
     /// pointer is on the menu, not "gone", so the island stays.
@@ -178,16 +184,18 @@ public final class NotchPanel: NSPanel {
     }
 
     private func checkAutoCollapse() {
-        guard let delay = Self.collapseDelay(menuOpen: menuOpen, formOpen: acceptsKeyboard, hasKeyboard: isKeyWindow, pointerEntered: pointerEntered) else {
-            outsideSince = nil
-            return
-        }
         let screen = geom.screen
         let slack: CGFloat = 4
         let island = CGRect(x: screen.frame.midX - geom.expandedWidth / 2 - slack,
                             y: screen.frame.maxY - geom.topInset - geom.expandedHeight - slack,
                             width: geom.expandedWidth + 2 * slack, height: geom.expandedHeight + 2 * slack)
-        if island.contains(NSEvent.mouseLocation) { pointerEntered = true; outsideSince = nil; return }
+        let inside = island.contains(NSEvent.mouseLocation)
+        if inside { pointerEntered = true }
+        guard let delay = Self.collapseDelay(menuOpen: menuOpen, formOpen: acceptsKeyboard, hasKeyboard: isKeyWindow, hadKeyboard: hadKeyboard,
+                                             pointerInside: inside, pointerEntered: pointerEntered) else {
+            outsideSince = nil
+            return
+        }
 
         let since = outsideSince ?? Date()
         outsideSince = since
@@ -276,6 +284,7 @@ public final class NotchPanel: NSPanel {
     /// on the island needs it (e.g. a new calendar event).
     public var acceptsKeyboard = false {
         didSet {
+            hadKeyboard = false
             if acceptsKeyboard { makeKeyAndOrderFront(nil) } else if isKeyWindow { resignKey() }
         }
     }

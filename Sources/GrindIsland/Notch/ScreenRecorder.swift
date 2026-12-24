@@ -14,6 +14,7 @@ final class ScreenRecorder: ObservableObject {
     var recording: Bool { started != nil }
     /// Recording or still starting one (a file may already be open).
     var busy: Bool { capture != nil }
+    var starting: Bool { busy && !recording }
     private var pausedTotal: TimeInterval = 0
     private var pausedSince: Date?
 
@@ -23,14 +24,21 @@ final class ScreenRecorder: ObservableObject {
         return (pausedSince ?? now).timeIntervalSince(s) - pausedTotal
     }
 
-    private var capture: ScreenCapture?
+    @Published private var capture: ScreenCapture?
     private var ticker: Timer?
     private var file: URL?
     private var stopAsked = false
     private let makeCapture: () -> ScreenCapture
 
-    /// `makeCapture` is for tests.
-    init(makeCapture: @escaping () -> ScreenCapture = { ScreenCapture() }) { self.makeCapture = makeCapture }
+    /// The setting may have been turned off meanwhile: ⌃⌥R / ⌃⌥P were kept only for this recording.
+    private let releaseKeys: () -> Void
+
+    /// The arguments are for tests.
+    init(makeCapture: @escaping () -> ScreenCapture = { ScreenCapture() },
+         releaseKeys: @escaping () -> Void = { if !AppSettings.shared.screenRecording { HotKeys.shared.applyTools(AppSettings.shared.toolHotkeys) } }) {
+        self.makeCapture = makeCapture
+        self.releaseKeys = releaseKeys
+    }
 
     /// A second press while it is still starting stops it too.
     func toggle() { busy ? stop() : start() }
@@ -61,9 +69,11 @@ final class ScreenRecorder: ObservableObject {
             guard let self = self, self.capture === c else { return }
             guard ok else {
                 self.capture = nil; self.file = nil
+                self.releaseKeys()
                 Self.cannotRecord(writable: FileManager.default.isWritableFile(atPath: out.deletingLastPathComponent().path))
                 return
             }
+            guard !self.stopAsked else { return }   // cancelled just as it began: `ended` follows
             self.started = Date()
             self.now = Date()
             self.ticker = Timer.commonModeTimer(interval: 1, repeats: true, tolerance: Timer.clockTolerance) { [weak self] _ in self?.now = Date() }
@@ -124,14 +134,16 @@ final class ScreenRecorder: ObservableObject {
         } else if outcome == .partial {
             NoticeCenter.shared.post(IslandNotice(icon: "exclamationmark.triangle.fill", tint: .orange, title: String(localized: "錄影中斷"),
                                                   detail: String(localized: "中斷前的部分已儲存（磁碟空間不足？）"), trailing: "!"), seconds: 5)
-        } else if wasRecording || !stopAsked {   // stopped before it had begun: nothing was lost
+        } else if !wasRecording && stopAsked {   // stopped before it had begun: nothing was lost
+            NoticeCenter.shared.post(IslandNotice(icon: "record.circle", tint: .white, title: String(localized: "錄影已取消"),
+                                                  detail: "", trailing: ""), seconds: 2)
+        } else {
             // The writer failed on the way (disk full, display gone): the user must not think it was saved.
             NoticeCenter.shared.post(IslandNotice(icon: "exclamationmark.triangle.fill", tint: .orange, title: String(localized: "錄影未儲存"),
                                                   detail: String(localized: "寫入影片時發生錯誤（磁碟空間不足？）"), trailing: "!"), seconds: 5)
         }
         file = nil
-        // The setting may have been turned off mid-recording: ⌃⌥R / ⌃⌥P were kept only for this recording.
-        if !AppSettings.shared.screenRecording { HotKeys.shared.applyTools(AppSettings.shared.toolHotkeys) }
+        releaseKeys()
     }
 
     /// Could not start: the folder cannot be written to, else most likely no Screen Recording permission yet.
