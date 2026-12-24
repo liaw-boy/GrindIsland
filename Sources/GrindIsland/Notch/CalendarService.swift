@@ -413,7 +413,7 @@ final class EventDraft: ObservableObject {
     @Published var minutes = 30
 
     func open(suggesting start: Date) {
-        if CalendarService.cleanTitle(title).isEmpty { title = ""; self.start = start }
+        if CalendarService.cleanTitle(title).isEmpty { title = ""; self.start = start; minutes = 30 }
     }
     func clear() { title = "" }
 }

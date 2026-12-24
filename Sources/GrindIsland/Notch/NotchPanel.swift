@@ -155,8 +155,8 @@ public final class NotchPanel: NSPanel {
     /// nil: stay open whatever the pointer does, because a menu is open or the add-event form is being filled in. Not
     /// any more once another app has the keyboard (⌘-Tab): the open island would keep Esc and ⌥1–7 from that app. The
     /// typed text is safe in `EventDraft`.
-    static func collapseDelay(menuOpen: Bool, typing: Bool, pointerEntered: Bool) -> TimeInterval? {
-        menuOpen || typing ? nil : pointerEntered ? 0.35 : 2.5
+    static func collapseDelay(menuOpen: Bool, formOpen: Bool, hasKeyboard: Bool, pointerEntered: Bool) -> TimeInterval? {
+        menuOpen || (formOpen && hasKeyboard) ? nil : pointerEntered ? 0.35 : 2.5
     }
     private var pointerEntered = false
     /// A menu opened from the island (Taildrop targets, a file's context menu) sits outside it: while it is open the
@@ -178,7 +178,7 @@ public final class NotchPanel: NSPanel {
     }
 
     private func checkAutoCollapse() {
-        guard let delay = Self.collapseDelay(menuOpen: menuOpen, typing: acceptsKeyboard && isKeyWindow, pointerEntered: pointerEntered) else {
+        guard let delay = Self.collapseDelay(menuOpen: menuOpen, formOpen: acceptsKeyboard, hasKeyboard: isKeyWindow, pointerEntered: pointerEntered) else {
             outsideSince = nil
             return
         }

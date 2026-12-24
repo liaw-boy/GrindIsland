@@ -62,13 +62,16 @@ final class EventDraftTests: XCTestCase {
         d.open(suggesting: first)
         XCTAssertEqual(d.start, first)
         d.title = "Demo sync"
+        d.minutes = 120
         d.open(suggesting: later)   // the form went away without 取消, and is opened again
         XCTAssertEqual(d.title, "Demo sync")
         XCTAssertEqual(d.start, first, "the chosen time too")
+        XCTAssertEqual(d.minutes, 120)
         d.clear()
         d.open(suggesting: later)
         XCTAssertEqual(d.title, "")
         XCTAssertEqual(d.start, later)
+        XCTAssertEqual(d.minutes, 30, "a new event starts with the usual length")
     }
 }
 

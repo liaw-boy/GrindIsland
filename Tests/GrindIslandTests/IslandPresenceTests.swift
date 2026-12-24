@@ -27,10 +27,11 @@ final class IslandPresenceTests: XCTestCase {
     }
 
     func testIslandStaysOpenWhileTheFormIsFilledIn() {
-        XCTAssertNil(NotchPanel.collapseDelay(menuOpen: false, typing: true, pointerEntered: true))
-        XCTAssertNil(NotchPanel.collapseDelay(menuOpen: true, typing: false, pointerEntered: true))
-        XCTAssertEqual(NotchPanel.collapseDelay(menuOpen: false, typing: false, pointerEntered: true), 0.35)
-        XCTAssertEqual(NotchPanel.collapseDelay(menuOpen: false, typing: false, pointerEntered: false), 2.5)
+        XCTAssertNil(NotchPanel.collapseDelay(menuOpen: false, formOpen: true, hasKeyboard: true, pointerEntered: true))
+        XCTAssertEqual(NotchPanel.collapseDelay(menuOpen: false, formOpen: true, hasKeyboard: false, pointerEntered: true), 0.35, "another app is in front")
+        XCTAssertNil(NotchPanel.collapseDelay(menuOpen: true, formOpen: false, hasKeyboard: false, pointerEntered: true))
+        XCTAssertEqual(NotchPanel.collapseDelay(menuOpen: false, formOpen: false, hasKeyboard: false, pointerEntered: true), 0.35)
+        XCTAssertEqual(NotchPanel.collapseDelay(menuOpen: false, formOpen: false, hasKeyboard: false, pointerEntered: false), 2.5)
     }
 }
 
