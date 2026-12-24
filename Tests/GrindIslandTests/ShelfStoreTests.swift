@@ -66,6 +66,17 @@ final class ShelfStoreTests: XCTestCase {
         XCTAssertEqual(s.cleared.map(\.name), ["a.txt"])
     }
 
+    func testClearingTwiceBringsBothBack() {
+        let s = ShelfStore(defaults: defaults)
+        s.add([file("a.txt"), file("b.txt")])
+        s.clear(undoFor: 60)
+        s.add([file("b.txt"), file("c.txt")])
+        s.clear(undoFor: 60)
+        XCTAssertEqual(s.cleared.map(\.name), ["b.txt", "c.txt", "a.txt"], "b.txt once")
+        s.undoClear()
+        XCTAssertEqual(s.items.map(\.name), ["b.txt", "c.txt", "a.txt"])
+    }
+
     func testFilesOnADisconnectedDiskStay() {
         let now = Date()
         let items = ["/Volumes/Demo/a.txt", "/Volumes/Other/b.txt", "/Users/demo/c.txt"].map { ShelfStore.Item(path: $0, added: now) }

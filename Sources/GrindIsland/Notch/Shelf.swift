@@ -52,7 +52,7 @@ final class ShelfStore: ObservableObject {
     func clear(undoFor seconds: TimeInterval = 8) {
         let gone = items
         items = []
-        cleared = gone
+        cleared = gone + cleared.filter { old in !gone.contains { $0.path == old.path } }   // twice in a row: both come back
         save()
         clears += 1
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self, clears] in if self?.clears == clears { self?.cleared = [] } }
