@@ -59,7 +59,7 @@ final class LyricSyncTests: XCTestCase {
         settled("the line follows") { lyrics.compactLineProgress > before + 0.1 }
         XCTAssertEqual(lyrics.compactLineProgress, lyrics.liveCompactProgress(forLine: 0), accuracy: 0.001)
         music.anchor(at: 60)
-        settled("a seek while paused, to another line") { lyrics.compactLineIndex == 1 }
+        XCTAssertEqual(lyrics.compactLineIndex, 1, "a seek while paused, at once: a later update of another kind would hide a missing one")
         XCTAssertTrue(tickers(host).allSatisfy(\.paused))
     }
 

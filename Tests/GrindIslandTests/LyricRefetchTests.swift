@@ -15,8 +15,10 @@ final class LyricRefetchTests: XCTestCase {
     }
 
     func testFailedRefetchKeepsTheLyrics() {
-        URLProtocol.registerClass(Offline.self)
-        defer { URLProtocol.unregisterClass(Offline.self) }
+        let config = URLSessionConfiguration.ephemeral, online = LimitedDownload.privately
+        config.protocolClasses = [Offline.self]
+        LimitedDownload.privately = URLSession(configuration: config)
+        defer { LimitedDownload.privately = online }
         let s = LyricService.shared
         defer { s.clear(); s.payloadMemo = [:] }
         s.payloadMemo["v1|Demo Song|Demo Artist|200"] = LyricPayload(lrc: "[00:01.00]la la", translation: nil)

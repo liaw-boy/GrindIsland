@@ -2,8 +2,8 @@ import Foundation
 
 /// A download into memory that is stopped as soon as it passes its limit, whatever the server announced.
 final class LimitedDownload: NSObject, URLSessionDataDelegate, @unchecked Sendable {
-    /// For the lyric services: keeps no addresses (they carry title and artist), answers or cookies on disk.
-    static let privately = URLSession(configuration: .ephemeral)
+    /// For the lyric services: keeps no addresses (they carry title and artist), answers or cookies on disk. (`var` for tests.)
+    static var privately = URLSession(configuration: .ephemeral)
 
     private let limit: Int
     private let completion: (Data?, HTTPURLResponse?) -> Void
