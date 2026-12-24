@@ -180,7 +180,7 @@ public final class NotchPanel: NSPanel {
         outsideSince = since
         if Date().timeIntervalSince(since) >= delay {
             outsideSince = nil
-            withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) { geom.isExpanded = false }
+            withAnimation(Motion.close) { geom.isExpanded = false }
         }
     }
 
@@ -329,7 +329,7 @@ public final class NotchPanel: NSPanel {
         geom.requestedTab = Self.shelfTab
         if !geom.isExpanded {
             NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
-            withAnimation(.spring(response: 0.46, dampingFraction: 0.68)) { geom.isExpanded = true }
+            withAnimation(Motion.open) { geom.isExpanded = true }
         }
     }
     static let shelfTab = 4
@@ -350,7 +350,7 @@ public final class NotchPanel: NSPanel {
             let mouseLoc = NSEvent.mouseLocation
             if !self.frame.contains(mouseLoc) {
                 DispatchQueue.main.async {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
+                    withAnimation(Motion.close) {
                         self.geom.isExpanded = false
                     }
                 }
@@ -377,7 +377,7 @@ public final class NotchPanel: NSPanel {
 
             if !activeRect.contains(windowPoint) {
                 DispatchQueue.main.async {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
+                    withAnimation(Motion.close) {
                         self.geom.isExpanded = false
                     }
                 }

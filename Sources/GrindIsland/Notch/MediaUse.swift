@@ -143,8 +143,8 @@ struct MediaUseDots: View {
             if settings.mediaUseNotices && use.cameraOn { Circle().fill(Color.flatGreen).frame(width: 5, height: 5) }
             if settings.mediaUseNotices && use.micOn { Circle().fill(Color.orange).frame(width: 5, height: 5) }
         }
-        .animation(.easeInOut(duration: 0.2), value: use.micOn)
-        .animation(.easeInOut(duration: 0.2), value: use.cameraOn)
+        .animation(Motion.quick, value: use.micOn)
+        .animation(Motion.quick, value: use.cameraOn)
         .allowsHitTesting(false)
     }
 }

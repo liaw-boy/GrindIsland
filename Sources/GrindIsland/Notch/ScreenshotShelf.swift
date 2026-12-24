@@ -131,7 +131,7 @@ final class ScreenshotShelf: ObservableObject {
                                                   detail: String(localized: "放在暫存的「截圖」裡，可以直接拖出去"), trailing: "✓"), seconds: 2.5)
         }
         known = Set(list.map(\.id))
-        if list != shots { withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) { shots = list } }
+        if list != shots { withAnimation(Motion.standard) { shots = list } }
         thumbs = thumbs.filter { known.contains($0.key) }   // thumbnails only for what is still shown
         for s in list where thumbs[s.id] == nil { thumbnail(s) }
     }
@@ -164,7 +164,7 @@ final class ScreenshotShelf: ObservableObject {
                                                           detail: s.url.lastPathComponent, trailing: "!"), seconds: 3)
                     return
                 }
-                withAnimation { self?.shots.removeAll { $0 == s } }
+                withAnimation(Motion.standard) { self?.shots.removeAll { $0 == s } }
             }
         }
     }

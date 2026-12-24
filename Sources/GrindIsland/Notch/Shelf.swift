@@ -146,7 +146,7 @@ struct ShelfView: View {
                     Text(shelf.cleared.isEmpty ? "把檔案拖到這裡暫放，之後再拖出去用" : "已清空 \(shelf.cleared.count) 個檔案（原檔都還在）")
                         .font(.system(size: 12)).foregroundColor(.white.opacity(0.6))
                     if !shelf.cleared.isEmpty {
-                        Button("復原") { withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { shelf.undoClear() } }.buttonStyle(IslandButton())
+                        Button("復原") { withAnimation(Motion.standard) { shelf.undoClear() } }.buttonStyle(IslandButton())
                     }
                 }
             } else {
@@ -178,13 +178,13 @@ struct ShelfView: View {
                 .padding(.horizontal, 14).padding(.vertical, 6)
         )
         .scaleEffect(targeted ? 1.02 : 1)
-        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: targeted)
+        .animation(Motion.standard, value: targeted)
         .onDrop(of: [.fileURL], isTargeted: $targeted) { providers in
             for p in providers {
                 _ = p.loadObject(ofClass: URL.self) { url, _ in
                     guard let url = url else { return }
                     DispatchQueue.main.async {
-                        withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) { shelf.add([url]) }
+                        withAnimation(Motion.standard) { shelf.add([url]) }
                     }
                 }
             }
@@ -207,13 +207,13 @@ struct ShelfView: View {
                 Image(systemName: "xmark").font(.system(size: 8, weight: .heavy)).foregroundColor(.black)
                     .frame(width: 16, height: 16).background(Circle().fill(Color.white.opacity(0.9)))
                     .contentShape(Circle())
-                    .onTapGesture { withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { shelf.remove(item) } }
+                    .onTapGesture { withAnimation(Motion.standard) { shelf.remove(item) } }
                     .help("從暫存移除")
                     .offset(x: -4, y: -4)
                     .transition(.scale(scale: 0.3).combined(with: .opacity))
             }
         }
-        .onHover { inside in withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) { hovered = inside ? item.id : (hovered == item.id ? nil : hovered) } }
+        .onHover { inside in withAnimation(Motion.standard) { hovered = inside ? item.id : (hovered == item.id ? nil : hovered) } }
         .onTapGesture(count: 2) { NSWorkspace.shared.open(item.url) }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
@@ -231,7 +231,7 @@ struct ShelfView: View {
                 }
             }
             Divider()
-            Button("從暫存移除") { withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { shelf.remove(item) } }
+            Button("從暫存移除") { withAnimation(Motion.standard) { shelf.remove(item) } }
         }
         .help(item.path)
     }
@@ -268,7 +268,7 @@ struct ShelfView: View {
     @ViewBuilder private func sideButtons(small: Bool) -> some View {
         sideButton("airdrop", image: nil, systemPrivate: true, small: small, "AirDrop 全部") { shelf.airDrop(shelf.items) }
         if Taildrop.cli != nil { taildropMenu(shelf.items, small: small) }
-        sideButton("trash", image: nil, small: small, "清空") { withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { shelf.clear() } }
+        sideButton("trash", image: nil, small: small, "清空") { withAnimation(Motion.standard) { shelf.clear() } }
     }
 
     private func sideButton(_ icon: String, image: NSImage?, systemPrivate: Bool = false, small: Bool = false, _ label: LocalizedStringKey,

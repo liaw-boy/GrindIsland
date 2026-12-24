@@ -137,7 +137,7 @@ public final class NotchGeometry: ObservableObject {
 
     /// The gear button: tucks the island away and opens the settings window.
     public func collapseAndShowSettings() {
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) { isExpanded = false }
+        withAnimation(Motion.close) { isExpanded = false }
         SettingsWindowController.shared.show()
     }
 

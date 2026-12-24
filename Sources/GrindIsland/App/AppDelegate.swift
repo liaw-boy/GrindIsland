@@ -136,7 +136,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         // `--open-at-launch` expands the island without the pointer on it (to check the auto-collapse).
         if LaunchArgs.all.contains("--open-at-launch") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-                withAnimation(.spring(response: 0.46, dampingFraction: 0.68)) { NotchGeometry.shared.isExpanded = true }
+                withAnimation(Motion.open) { NotchGeometry.shared.isExpanded = true }
             }
         }
 
@@ -231,7 +231,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func toggleNotch() {
         DispatchQueue.main.async {
-            withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
+            withAnimation(Motion.open) {
                 NotchGeometry.shared.isExpanded.toggle()
             }
         }

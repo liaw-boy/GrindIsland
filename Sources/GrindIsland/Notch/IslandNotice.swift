@@ -54,7 +54,7 @@ struct DeviceRing: View {
 
     private func fill() {
         guard let l = level else { return }
-        withAnimation(.easeOut(duration: 0.55).delay(0.1)) { shown = CGFloat(min(max(l, 0), 100)) / 100 }
+        withAnimation(Motion.fill.delay(0.1)) { shown = CGFloat(min(max(l, 0), 100)) / 100 }
     }
 }
 
@@ -69,7 +69,7 @@ struct MeterBar: View {
             }
         }
         .frame(width: 170, height: 5)
-        .animation(.spring(response: 0.25, dampingFraction: 0.8), value: value)
+        .animation(Motion.standard, value: value)
     }
 }
 
@@ -95,7 +95,7 @@ struct BatteryGauge: View {
         }
         .frame(width: 30, height: 30)
         .onAppear {
-            withAnimation(.easeOut(duration: 0.6).delay(0.15)) { level = CGFloat(min(max(percent, 0), 100)) / 100 }
+            withAnimation(Motion.fill.delay(0.15)) { level = CGFloat(min(max(percent, 0), 100)) / 100 }
         }
     }
 }
@@ -113,7 +113,7 @@ struct BatteryPercentText: View {
     @State private var shown: Double = 0
     var body: some View {
         CountingPercent(value: shown)
-            .onAppear { withAnimation(.easeOut(duration: 0.6).delay(0.15)) { shown = Double(percent) } }
+            .onAppear { withAnimation(Motion.fill.delay(0.15)) { shown = Double(percent) } }
     }
 }
 

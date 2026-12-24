@@ -423,7 +423,7 @@ struct CalendarPageView: View {
                 else if adding { addForm.transition(.move(edge: .trailing).combined(with: .opacity)) }
                 else { eventsSide.transition(.move(edge: .leading).combined(with: .opacity)) }
             }
-            .animation(.spring(response: 0.35, dampingFraction: 0.85), value: adding)
+            .animation(Motion.standard, value: adding)
         }
         .padding(.horizontal, 22).padding(.top, 2).padding(.bottom, 6)
         .environment(\.colorScheme, .dark)
@@ -478,7 +478,7 @@ struct CalendarPageView: View {
                         ForEach(cal.dayTodos) { todoRow($0).transition(.opacity.combined(with: .move(edge: .leading))) }
                         remindersButton
                     }
-                    .animation(.spring(response: 0.35, dampingFraction: 0.85), value: cal.dayTodos)
+                    .animation(Motion.standard, value: cal.dayTodos)
                 }
             }
         }
@@ -505,7 +505,7 @@ struct CalendarPageView: View {
                 Image(systemName: "repeat").font(.system(size: 11, weight: .semibold))
                     .foregroundColor(t.color.opacity(0.8)).frame(width: 18, height: 18).help("重複的提醒事項")
             } else {
-                Button { withAnimation { cal.complete(t) } } label: {
+                Button { withAnimation(Motion.standard) { cal.complete(t) } } label: {
                     Image(systemName: "circle").font(.system(size: 14, weight: .medium)).foregroundColor(t.color)
                         .frame(width: 18, height: 18).contentShape(Circle())
                 }
@@ -594,7 +594,7 @@ struct CalendarPageView: View {
             newTitle = ""
         }
         NotchPanel.acceptKeyboard(on)
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { adding = on }
+        withAnimation(Motion.standard) { adding = on }
         if on { DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { titleFocused = true } }
     }
 
@@ -657,7 +657,7 @@ struct MiniMonth: View {
 
     private func arrow(_ icon: String, _ name: LocalizedStringKey, _ step: Int) -> some View {
         Button {
-            withAnimation(.snappy) { cal.shownMonth = calendar.date(byAdding: .month, value: step, to: cal.shownMonth) ?? cal.shownMonth }
+            withAnimation(Motion.standard) { cal.shownMonth = calendar.date(byAdding: .month, value: step, to: cal.shownMonth) ?? cal.shownMonth }
         } label: {
             Image(systemName: icon).font(.system(size: 10, weight: .bold)).foregroundColor(.white.opacity(0.6))
                 .frame(width: 18, height: 16).contentShape(Rectangle())

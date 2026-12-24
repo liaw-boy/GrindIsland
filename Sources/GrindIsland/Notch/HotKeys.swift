@@ -91,7 +91,7 @@ final class HotKeys {
         let g = target
         switch id {
         case ID.toggle.rawValue:
-            withAnimation(.spring(response: 0.46, dampingFraction: 0.72)) { g.isExpanded.toggle() }
+            withAnimation(Motion.open) { g.isExpanded.toggle() }
         case ID.shot.rawValue:
             ScreenRecorder.shared.screenshot(.pick)
         case ID.text.rawValue:
@@ -101,7 +101,7 @@ final class HotKeys {
         case ID.pause.rawValue:
             ScreenRecorder.shared.togglePause()   // does nothing when not recording
         case ID.close.rawValue:
-            withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) { g.isExpanded = false }
+            withAnimation(Motion.close) { g.isExpanded = false }
         case ID.tab0.rawValue..<(ID.tab0.rawValue + UInt32(Self.tabKeys.count)):
             // ⌥n is the n-th page as shown (pages turned off in settings are skipped).
             let shown = NotchRootView.tabs.map(\.id).filter { !AppSettings.shared.hiddenTabs.contains($0) }

@@ -58,6 +58,7 @@ struct SettingsView: View {
         HStack(spacing: 0) {
             sidebar
             Rectangle().fill(Color.primary.opacity(0.1)).frame(width: 1)
+            ZStack {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 16) {
                     Text(LocalizedStringKey(page.rawValue)).font(.system(size: 22, weight: .bold))
@@ -65,10 +66,11 @@ struct SettingsView: View {
                 }
                 .padding(.horizontal, 24).padding(.top, 34).padding(.bottom, 24)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .id(page)
-                .transition(.opacity.combined(with: .offset(y: 6)).combined(with: .blurReplace))
             }
-            .animation(.spring(response: 0.32, dampingFraction: 0.85), value: page)
+            .id(page)   // the whole scroll view: a new page starts at its top
+            .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: Motion.distance(6))), removal: .opacity))
+            }
+            .animation(Motion.standard, value: page)
         }
         .toggleStyle(IslandSwitch())
         .font(.system(size: 13))

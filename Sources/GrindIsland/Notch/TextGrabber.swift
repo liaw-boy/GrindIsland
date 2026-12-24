@@ -12,7 +12,7 @@ final class TextGrabber {
         guard !busy else { return }
         busy = true
         // The island closes first, so it is not in the way of the selection.
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) { NotchGeometry.all.allObjects.forEach { $0.isExpanded = false } }
+        withAnimation(Motion.close) { NotchGeometry.all.allObjects.forEach { $0.isExpanded = false } }
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("grindisland-text-\(UUID().uuidString).png")
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
             let p = Process()

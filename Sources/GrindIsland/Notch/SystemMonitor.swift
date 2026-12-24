@@ -303,7 +303,7 @@ struct SystemPageView: View {
             // One line whatever the number: a long one shrinks instead of wrapping and stretching the card.
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text(value).font(.system(size: 20, weight: .semibold, design: .rounded)).monospacedDigit()
-                    .foregroundColor(.white).contentTransition(.numericText()).animation(.snappy, value: value)
+                    .foregroundColor(.white).contentTransition(.numericText()).animation(Motion.standard, value: value)
                     .lineLimit(1).layoutPriority(1)
                 Text(unit).font(.system(size: 9.5, weight: .medium)).foregroundColor(.white.opacity(0.55)).lineLimit(1)
             }
@@ -324,7 +324,7 @@ struct SystemPageView: View {
             Sparkline(values: v, closed: true).fill(tint.opacity(0.18))
             Sparkline(values: v).stroke(tint, style: StrokeStyle(lineWidth: 1.3, lineJoin: .round))
         }
-        .animation(.easeInOut(duration: 0.4), value: values)
+        .animation(Motion.standard, value: values)
     }
 
     private func bar(_ value: Double, tint: Color) -> some View {
@@ -339,7 +339,7 @@ struct SystemPageView: View {
             .frame(height: 6)
             Spacer(minLength: 0)
         }
-        .animation(.spring(response: 0.5, dampingFraction: 0.8), value: value)
+        .animation(Motion.standard, value: value)
     }
 }
 

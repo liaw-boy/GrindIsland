@@ -83,7 +83,7 @@ final class ScreenRecorder: ObservableObject {
         f.dateFormat = "yyyy-MM-dd HH.mm.ss"
         let out = Self.unused(ScreenshotShelf.folder.appendingPathComponent(String(localized: "截圖 \(f.string(from: Date())).png")))
         // The island closes first, so it is not in the way of the selection.
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) { NotchGeometry.all.allObjects.forEach { $0.isExpanded = false } }
+        withAnimation(Motion.close) { NotchGeometry.all.allObjects.forEach { $0.isExpanded = false } }
         // Whole screen: wait for the island to finish closing, so it is in the picture as it normally looks.
         DispatchQueue.main.asyncAfter(deadline: .now() + (kind == .screen ? 0.5 : 0.35)) {
             let p = Process()

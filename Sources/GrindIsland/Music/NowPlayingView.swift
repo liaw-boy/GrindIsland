@@ -24,7 +24,8 @@ struct NowPlayingView: View {
             playerColumn
                 .frame(width: playerWidth, height: artworkSize)
                 .padding(.leading, 14)
-            lyricColumn
+            ZStack { lyricColumn }   // the title, the lyrics and the empty state fade into one another
+                .animation(Motion.standard, value: lyricState)
                 .frame(width: lyricWidth, height: artworkSize, alignment: .center)
                 .clipped()
                 // Nothing to click here, and the rows above and below the window are only clipped from view, not from
@@ -52,6 +53,7 @@ struct NowPlayingView: View {
                     Image(nsImage: img)
                         .resizable()
                         .aspectRatio(contentMode: .fill)
+                        .id(ObjectIdentifier(img))
                 } else {
                     Rectangle()
                         .fill(Color.white.opacity(0.1))
@@ -111,7 +113,7 @@ struct NowPlayingView: View {
                 .help("這首歌的歌詞時間（+ 提早、− 延後），點一下歸零")
                 offsetButton("plus", help: "歌詞提早 0.1 秒") { music.nudgeSongOffset(by: LyricOffsets.step) }
             }
-            Button(action: { withAnimation(.easeOut(duration: 0.15)) { showOffset.toggle() } }) {
+            Button(action: { withAnimation(Motion.quick) { showOffset.toggle() } }) {
                 Image(systemName: "timer")
                     .font(.system(size: 10, weight: .bold))
                     .foregroundColor(music.songOffset != 0 ? .orange : Color.white.opacity(showOffset ? 0.85 : 0.45))
@@ -143,14 +145,17 @@ struct NowPlayingView: View {
             HStack(alignment: .top, spacing: 6) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(music.currentTrack.title)
+                        .contentTransition(.opacity)
                         .font(.system(size: 14, weight: .bold))
                         .foregroundColor(.white)
                         .lineLimit(1)
                     Text(music.currentTrack.artist)
+                        .contentTransition(.opacity)
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundColor(.white.opacity(0.55))
                         .lineLimit(1)
                 }
+                .animation(Motion.standard, value: music.currentTrack.title)
                 Spacer(minLength: 0)
                 if music.canFavorite, music.hasTrack {
                 Button(action: { music.toggleFavorite() }) {
@@ -176,6 +181,8 @@ struct NowPlayingView: View {
                 controlButton("backward.fill", help: "上一首") { music.previousTrack() }
                 Button(action: { music.togglePlayPause() }) {
                     Image(systemName: music.isPlaying ? "pause.fill" : "play.fill")
+                        .contentTransition(.symbolEffect(.replace))
+                        .animation(Motion.quick, value: music.isPlaying)
                         .font(.system(size: 28))
                         .foregroundColor(.white)
                         .frame(width: 36, height: 36)
@@ -290,6 +297,10 @@ struct NowPlayingView: View {
         }
     }
 
+    private var lyricState: Int {
+        lyrics.currentLyrics?.lines.isEmpty == false ? (lyrics.isIntro ? 0 : 1) : lyrics.isLoading ? 2 : 3
+    }
+
     @ViewBuilder
     private var lyricColumn: some View {
         if lyrics.isIntro, lyrics.currentLyrics?.lines.isEmpty == false {
@@ -319,7 +330,7 @@ struct NowPlayingView: View {
                 }
             }
             .frame(width: lyricWidth, height: windowHeight, alignment: .topLeading)
-            .animation(.spring(response: 0.5, dampingFraction: 0.9), value: active)
+            .animation(Motion.standard, value: active)
             .mask(
                 LinearGradient(
                     stops: [

@@ -140,7 +140,7 @@ struct ClipboardView: View {
             Spacer(minLength: 4)
             if hovered == item.id {
                 iconButton(item.pinned ? "pin.slash" : "pin", item.pinned ? "取消釘選" : "釘選") { clip.togglePin(item) }
-                iconButton("xmark", "移除") { withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { clip.remove(item) } }
+                iconButton("xmark", "移除") { withAnimation(Motion.standard) { clip.remove(item) } }
             } else {
                 Text(item.copied.formatted(date: .omitted, time: .shortened)).font(.system(size: 9.5)).monospacedDigit()
                     .foregroundColor(.white.opacity(0.55))

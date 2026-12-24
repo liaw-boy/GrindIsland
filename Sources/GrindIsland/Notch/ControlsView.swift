@@ -116,7 +116,7 @@ struct ControlsView: View {
     }
 
     private func setPicking(_ list: [EjectableDisk]?) {
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { picking = list }
+        withAnimation(Motion.standard) { picking = list }
     }
 
     private func eject(_ vols: [URL]) {
@@ -140,7 +140,6 @@ struct ControlsView: View {
                 Image(systemName: icon).font(.system(size: 13.5, weight: .semibold))
                     .foregroundColor(on ? onText : tint)
                     .frame(height: 17)   // symbols differ in height: the names stay on one line
-                    .symbolEffect(.pulse, options: .repeating, isActive: on && icon == "stop.fill")
                 Text(title).font(.system(size: Self.tileFont, weight: .semibold)).monospacedDigit()
                     .foregroundColor(on ? onText : .white.opacity(0.8)).lineLimit(1)
                     .minimumScaleFactor(0.7).padding(.horizontal, 2)   // for a passing status only: names must fit (LocalizationTests)

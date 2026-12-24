@@ -200,7 +200,7 @@ struct QuotaPageView: View {
     }
 
     /// Switching sides: a soft spring, so the slide eases in and settles without a bounce.
-    static let flip = Animation.spring(response: 0.42, dampingFraction: 0.88)
+    static var flip: Animation { Motion.standard }
     @Namespace private var switchSpace
 
     /// How many sides the page has now: the three only with UsageView's cache (else the Claude-only view).

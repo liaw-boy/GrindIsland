@@ -4,6 +4,9 @@ import XCTest
 
 /// Both used to keep the app awake at the display's full rate, all the time music played.
 final class FrameTimelineTests: XCTestCase {
+    private let system = Motion.isReduced
+    override func setUp() { Motion.isReduced = { false } }
+    override func tearDown() { Motion.isReduced = system }
 
     func testTheBarsAreMovedByCoreAnimationAndOnlyWhilePlaying() {
         let v = AudioBarsView()

@@ -8,7 +8,7 @@ enum IslandStyleKit {
     static let card = Color.primary.opacity(0.05)
     static let cardLine = Color.primary.opacity(0.09)
     static let secondary = Color.primary.opacity(0.65)
-    static let spring = Animation.spring(response: 0.3, dampingFraction: 0.75)
+    static var spring: Animation { Motion.standard }
 }
 
 extension View {
@@ -139,7 +139,7 @@ struct IslandButton: ButtonStyle {
             .padding(.horizontal, 12).padding(.vertical, 5)
             .background(Capsule().fill(Color.primary.opacity(configuration.isPressed ? 0.2 : 0.1)))
             .scaleEffect(configuration.isPressed ? 0.96 : 1)
-            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+            .animation(Motion.quick, value: configuration.isPressed)
     }
 }
 

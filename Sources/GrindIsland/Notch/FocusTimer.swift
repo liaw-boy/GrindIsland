@@ -140,7 +140,7 @@ struct FocusTimerView: View {
                         .font(.system(size: 26, weight: .semibold, design: .rounded)).monospacedDigit()
                         .foregroundColor(.white)
                         .contentTransition(.numericText(countsDown: true))
-                        .animation(.snappy, value: Int(c.remaining(at: timer.now)))
+                        .animation(Motion.standard, value: Int(c.remaining(at: timer.now)))
                     Text(!c.isActive ? "準備專注" : !c.isRunning ? "已暫停" : c.phase == .focus ? "專注中" : "休息中")
                         .font(.system(size: 11, weight: .medium)).foregroundColor(timer.tint)
                 }
@@ -179,7 +179,7 @@ struct FocusTimerView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .animation(.spring(response: 0.35, dampingFraction: 0.8), value: c)
+        .animation(Motion.standard, value: c)
     }
 
     private func control(_ icon: String, _ name: LocalizedStringKey, big: Bool = false, _ action: @escaping () -> Void) -> some View {

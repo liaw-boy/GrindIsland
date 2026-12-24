@@ -16,6 +16,7 @@ public struct NotchRootView: View {
     @State private var selectedTab: Int = NotchGeometry.launchTab
     @State private var hoverOpenTimer: Timer?
     @State private var songBanner = false
+    @State private var bannerTimer: Timer?
     @State private var bounce = false
     @Namespace private var tabNS
     /// Direction of the last tab change: the new page slides in from the side of the tab you picked.
@@ -68,7 +69,7 @@ public struct NotchRootView: View {
                         expandedNotchBody
                             .frame(width: geom.expandedWidth, height: geom.expandedHeight, alignment: .top)
                             .transition(.islandContent(scale: 0.86, blur: 14)
-                                .animation(.spring(response: 0.46, dampingFraction: 0.8).delay(0.04)))
+                                .animation(Motion.open.delay(0.04)))
                     } else if !idle {
                         // Wings and lyric row follow the swell, so the cover / bars move outward with the shape.
                         Group {
@@ -80,13 +81,15 @@ public struct NotchRootView: View {
                         }
                             .frame(width: compactW, height: geom.compactHeight)
                             .transition(.asymmetric(
-                                insertion: .islandContent(scale: 0.8, blur: 8).animation(.easeOut(duration: 0.32).delay(0.08)),
+                                insertion: .islandContent(scale: 0.8, blur: 8).animation(Motion.standard.delay(0.08)),
                                 removal: .islandContent(scale: 0.8, blur: 6).animation(.easeIn(duration: 0.22))))
                     }
                 }
                 .frame(width: currentW, height: currentH, alignment: .top)
                 // Music ↔ notice: the wing items swap with a scale-blur crossfade on one spring.
-                .animation(.spring(response: 0.42, dampingFraction: 0.82), value: noticeKind)
+                .animation(Motion.standard, value: noticeKind)
+                // A new cover fades over the old one, on the wing and on the open page.
+                .animation(Motion.standard, value: musicTracker.currentArtwork.map(ObjectIdentifier.init))
                 .clipShape(IslandOutline(notched: geom.notchStyle, flatTop: false, cornerRadius: radius))
             }
             .frame(width: currentW, height: currentH)
@@ -98,7 +101,7 @@ public struct NotchRootView: View {
             // Idle and the pointer is away: the silhouette fades out (it only exists as the rim around the notch).
             .opacity(visible ? 1 : 0)
             .allowsHitTesting(visible)
-            .animation(.spring(response: 0.45, dampingFraction: 0.8), value: visible)
+            .animation(Motion.close, value: visible)
             .onHover { isHovered in
             if isHovered {
                 // Not while recording: the pause / stop buttons on the wings must be reachable without the island opening.
@@ -106,7 +109,7 @@ public struct NotchRootView: View {
                     hoverOpenTimer?.invalidate()
                     hoverOpenTimer = Timer.commonModeTimer(interval: 0.3, repeats: false) { _ in
                         DispatchQueue.main.async {
-                            withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
+                            withAnimation(Motion.open) {
                                 NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
                                 geom.isExpanded = true
                             }
@@ -150,7 +153,8 @@ public struct NotchRootView: View {
             guard !geom.isExpanded, oldTitle != TrackInfo().title else { return }
             songBanner = true
             pop()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.8) { songBanner = false }
+            bannerTimer?.invalidate()   // the last song's would take this one's name away early
+            bannerTimer = Timer.commonModeTimer(interval: 2.8, repeats: false) { _ in songBanner = false }
         }
         // A notice arriving (or handing over to another feature) gives the collapsed island the same little pop.
         .onChange(of: noticeKind) { _, kind in
@@ -321,10 +325,10 @@ public struct NotchRootView: View {
                         .id(lyricRowID)
                         // Old line lifts away while the new one rises in, overlapping, so there is no empty gap.
                         .transition(.asymmetric(
-                            insertion: .lyricSlide(y: 10).animation(.easeInOut(duration: 0.34)),
-                            removal: .lyricSlide(y: -10).animation(.easeInOut(duration: 0.34))))
+                            insertion: .lyricSlide(y: 10).animation(Motion.lyric),
+                            removal: .lyricSlide(y: -10).animation(Motion.lyric)))
                 }
-                .animation(.easeInOut(duration: 0.34), value: lyricRowID)   // the swap needs a transaction, or the transition above never runs and the line hard-cuts
+                .animation(Motion.lyric, value: lyricRowID)   // the swap needs a transaction, or the transition above never runs and the line hard-cuts
                 .frame(width: width, height: geom.compactHeight - geom.notchHeight)
                     .offset(y: swellY > 0 ? swellY - 1 : 0)   // -1: the 1.05 scale below already pushes the text down a little
                     .scaleEffect(swell ? 1.05 : 1, anchor: .top)
@@ -371,10 +375,10 @@ public struct NotchRootView: View {
                     .padding(.horizontal, -22)   // the same for texts without a fixed width (notices)
                     .id(lyricRowID)
                     .transition(.asymmetric(
-                        insertion: .lyricSlide(y: 10).animation(.easeInOut(duration: 0.34)),
-                        removal: .lyricSlide(y: -10).animation(.easeInOut(duration: 0.34))))
+                        insertion: .lyricSlide(y: 10).animation(Motion.lyric),
+                        removal: .lyricSlide(y: -10).animation(Motion.lyric)))
             }
-                .animation(.easeInOut(duration: 0.34), value: lyricRowID)   // the swap needs a transaction, or the transition above never runs and the line hard-cuts
+                .animation(Motion.lyric, value: lyricRowID)   // the swap needs a transaction, or the transition above never runs and the line hard-cuts
             .frame(width: lyricWidth)
             .clipped()
 
@@ -418,7 +422,6 @@ public struct NotchRootView: View {
             FocusRing(progress: c.progress(at: focus.now), tint: focus.tint, lineWidth: 3.2)
             Image(systemName: c.phase == .focus ? "flame.fill" : "cup.and.saucer.fill")
                 .font(.system(size: 13, weight: .bold)).foregroundColor(focus.tint)
-                .symbolEffect(.pulse, options: .repeating, isActive: c.isRunning)
         }
         .frame(width: 30, height: 30)
     }
@@ -447,12 +450,10 @@ public struct NotchRootView: View {
         } else if let pods = n.earbuds {
             DeviceRing(icon: n.icon, level: pods.buds)
         } else {
-            // A level (volume, brightness, keyboard light) fills the symbol's variable parts and bounces on every step;
-            // other notices pulse while they show (AirPods stay solid white like the system's own pop-up).
+            // A level (volume, brightness, keyboard light) fills the symbol's variable parts and bounces on every step.
             Image(systemName: n.icon, variableValue: n.meter).font(.system(size: 24, weight: .semibold)).foregroundColor(n.tint)
                 .contentTransition(.symbolEffect(.replace))
                 .symbolEffect(.bounce.wholeSymbol, value: n.meter)   // whole symbol: by-layer bounce moved the waves sideways
-                .symbolEffect(.pulse, options: .repeating, isActive: n.meter == nil && !n.icon.hasPrefix("airpods"))
         }
     }
 
@@ -472,6 +473,7 @@ public struct NotchRootView: View {
 
     /// The island swells a little and springs back.
     private func pop() {
+        guard !Motion.isReduced() else { return }
         withAnimation(.spring(response: 0.3, dampingFraction: 0.45)) { bounce = true }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
             withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) { bounce = false }
@@ -500,7 +502,7 @@ public struct NotchRootView: View {
         let at = { (tab: Int) in Self.tabs.firstIndex(where: { $0.id == tab }) ?? 0 }
         tabForward = forward ?? (at(id) > at(selectedTab))
         DispatchQueue.main.async {   // after `tabForward` is rendered, so the old page leaves in the right direction
-            withAnimation(.spring(response: 0.38, dampingFraction: 0.84)) { selectedTab = id }
+            withAnimation(Motion.standard) { selectedTab = id }
         }
     }
 
@@ -545,9 +547,9 @@ public struct NotchRootView: View {
                 : -compactW / 2 + wing / 2 + (geom.notchStyle ? 3 : 0) - (grow ? geom.swellSize.width / 4 : 0)   // + shoulder, as in the bar
             let cy = open ? geom.topBarHeight + 8 + 60
                 : geom.compactHeight / 2 + (grow ? geom.swellSize.height / 2 : 0)
-            Image(nsImage: img)
-                .resizable()
-                .aspectRatio(contentMode: .fill)
+            ZStack {
+                Image(nsImage: img).resizable().aspectRatio(contentMode: .fill).id(ObjectIdentifier(img)).transition(.opacity)
+            }
                 .frame(width: side, height: side)
                 .clipShape(RoundedRectangle(cornerRadius: open ? 18 : 6.5 * side / 24, style: .continuous))
                 .offset(x: cx * k, y: cy * k - side / 2)
@@ -559,7 +561,7 @@ public struct NotchRootView: View {
     /// Click on the collapsed island: expand it.
     private func expandFromClick() {
         guard !geom.isExpanded else { return }
-        withAnimation(.spring(response: 0.46, dampingFraction: 0.68)) {
+        withAnimation(Motion.open) {
             // Open on the page of whatever the collapsed island was showing.
             let page: Int? = switch noticeKind {
             case 3: 2
@@ -845,13 +847,14 @@ final class AudioBarsView: NSView {
     required init?(coder: NSCoder) { fatalError("not used") }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-    /// Paused: the bars settle flat and nothing runs.
+    /// Paused, or with Reduce Motion on: the bars settle flat and nothing runs.
     func show(playing: Bool, tint: NSColor) {
         for (i, bar) in bars.enumerated() {
             bar.backgroundColor = tint.cgColor
             bar.opacity = playing ? 0.9 : 0.45
-            guard playing != (bar.animation(forKey: "wave") != nil) else { continue }
-            if playing {
+            let moving = playing && !Motion.isReduced()
+            guard moving != (bar.animation(forKey: "wave") != nil) else { continue }
+            if moving {
                 let wave = CABasicAnimation(keyPath: "bounds.size.height")
                 wave.fromValue = 5
                 wave.toValue = 14
@@ -883,29 +886,26 @@ private struct IslandContentEffect: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .scaleEffect(scale, anchor: .top)
-            .blur(radius: blur)
+            .scaleEffect(Motion.scale(scale), anchor: .top)
+            .blur(radius: Motion.distance(blur))
             .opacity(opacity)
     }
 }
 
-/// Instrumental break: three dots that light up one after another over the break and breathe gently
-/// (the convention of Apple Music's lyrics view).
+/// Instrumental break: three dots that light up one after another over the break.
 private struct InterludeDots: View {
     let tint: Color
     let progress: () -> CGFloat
 
     var body: some View {
-        FrameTimeline(fps: 30) { t in
+        FrameTimeline(fps: 5) { _ in   // a dot takes seconds to fill
             let p = progress()
-            let breathe = 1 + 0.12 * sin(t.timeIntervalSinceReferenceDate * 2 * .pi / 1.6)
             HStack(spacing: 6) {
                 ForEach(0..<3, id: \.self) { i in
                     let lit = min(max(p * 3 - CGFloat(i), 0), 1)   // dot i fills during its third of the break
                     Circle()
                         .fill(tint.opacity(0.3 + 0.7 * lit))
                         .frame(width: 6, height: 6)
-                        .scaleEffect(breathe)
                 }
             }
         }
@@ -917,7 +917,7 @@ private extension AnyTransition {
     /// once (blurring), the new one blooms in a beat later, once the island has started to reshape (as the best
     /// notch apps do: never two contents on top of each other).
     static var wingSwap: AnyTransition {
-        .asymmetric(insertion: .islandContent(scale: 0.6, blur: 10).animation(.spring(response: 0.42, dampingFraction: 0.78).delay(0.1)),
+        .asymmetric(insertion: .islandContent(scale: 0.6, blur: 10).animation(Motion.standard.delay(0.1)),
                     removal: .islandContent(scale: 0.8, blur: 8).animation(.easeIn(duration: 0.09)))
     }
 
@@ -933,7 +933,7 @@ private struct TabSlideEffect: ViewModifier {
     let x: CGFloat
     let opacity: Double
     let blur: CGFloat
-    func body(content: Content) -> some View { content.offset(x: x).opacity(opacity).blur(radius: blur) }
+    func body(content: Content) -> some View { content.offset(x: Motion.distance(x)).opacity(opacity).blur(radius: Motion.distance(blur)) }
 }
 
 // MARK: - Lyric line transition
@@ -941,7 +941,7 @@ private struct TabSlideEffect: ViewModifier {
 private struct LyricSlideEffect: ViewModifier {
     let y: CGFloat
     let opacity: Double
-    func body(content: Content) -> some View { content.offset(y: y).opacity(opacity) }
+    func body(content: Content) -> some View { content.offset(y: Motion.distance(y)).opacity(opacity) }
 }
 
 private extension AnyTransition {
@@ -969,10 +969,11 @@ private struct IslandState: Equatable {
 /// The spring for the current situation: opening has a little overshoot, tucking into the notch is smooth and
 /// unhurried (no bounce), swelling toward the pointer is quick.
 private func islandSpring(expanded: Bool, idle: Bool, nearNotch: Bool) -> Animation {
-    if expanded { return .spring(response: 0.46, dampingFraction: 0.68) }
+    if expanded { return Motion.open }
+    if Motion.isReduced() { return Motion.close }
     if idle { return .spring(response: 0.5, dampingFraction: 0.9) }
     if nearNotch { return .spring(response: 0.3, dampingFraction: 0.8) }
-    return .spring(response: 0.38, dampingFraction: 0.88)
+    return Motion.close
 }
 
 // MARK: - Island outline
@@ -1009,13 +1010,12 @@ private struct WingValue: ViewModifier {
 }
 
 /// The recording buttons on the collapsed wings. Stop looks like a camera's record key (red ring, red square inside;
-/// the ring breathes while recording); pause is quiet, and once paused turns orange like the "已暫停" text.
+/// the ring dims while paused); pause is quiet, and once paused turns orange like the "已暫停" text.
 private struct RecordControl: View {
     enum Kind { case pause, resume, stop }
     let kind: Kind
     var live = false
     let action: () -> Void
-    @State private var breathe = false
 
     var body: some View {
         // A tap gesture, not a Button (see `wingButton`): the click must not reach the island's own tap and expand it.
@@ -1038,10 +1038,9 @@ private struct RecordControl: View {
         switch kind {
         case .stop:
             ZStack {
-                Circle().strokeBorder(Color.red.opacity(live && breathe ? 0.45 : 1), lineWidth: 2.2)
+                Circle().strokeBorder(Color.red.opacity(live ? 1 : 0.5), lineWidth: 2.2)
                 RoundedRectangle(cornerRadius: 2.5, style: .continuous).fill(Color.red).frame(width: 9, height: 9)
             }
-            .onAppear { withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { breathe = true } }
         case .pause:
             ZStack {
                 Circle().fill(Color.white.opacity(0.16))
