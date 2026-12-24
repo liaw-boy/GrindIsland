@@ -56,6 +56,22 @@ final class CalendarServiceTests: XCTestCase {
     }
 }
 
+final class EventDraftTests: XCTestCase {
+    func testTheDraftOutlivesTheFormUntilSavedOrCancelled() {
+        let d = EventDraft(), first = Date(timeIntervalSince1970: 1_000), later = Date(timeIntervalSince1970: 9_000)
+        d.open(suggesting: first)
+        XCTAssertEqual(d.start, first)
+        d.title = "Demo sync"
+        d.open(suggesting: later)   // the form went away without 取消, and is opened again
+        XCTAssertEqual(d.title, "Demo sync")
+        XCTAssertEqual(d.start, first, "the chosen time too")
+        d.clear()
+        d.open(suggesting: later)
+        XCTAssertEqual(d.title, "")
+        XCTAssertEqual(d.start, later)
+    }
+}
+
 final class CalendarTitleTests: XCTestCase {
     func testCleanTitle() {
         XCTAssertEqual(CalendarService.cleanTitle("  Demo\nsync  "), "Demo sync")

@@ -334,7 +334,8 @@ final class CalendarService: ObservableObject {
     @discardableResult
     func addEvent(title: String, start: Date, minutes: Int) -> Bool {
         let t = Self.cleanTitle(title)
-        guard authorized, !t.isEmpty, (5...24 * 60).contains(minutes), let calendar = store.defaultCalendarForNewEvents else { return false }
+        guard authorized, !t.isEmpty, (5...24 * 60).contains(minutes) else { return false }
+        guard let calendar = store.defaultCalendarForNewEvents else { Self.cannotSave(); return false }   // only read-only calendars, say
         let e = EKEvent(eventStore: store)
         e.title = t
         e.startDate = start
@@ -403,14 +404,27 @@ final class CalendarService: ObservableObject {
     }
 }
 
+/// The new event being typed. It outlives the form (Esc, another app in front, another page), so opening the form
+/// again goes on where it stopped; only saving and 取消 end it. In memory only.
+final class EventDraft: ObservableObject {
+    static let shared = EventDraft()
+    @Published var title = ""
+    @Published var start = Date()
+    @Published var minutes = 30
+
+    func open(suggesting start: Date) {
+        if CalendarService.cleanTitle(title).isEmpty { title = ""; self.start = start }
+    }
+    func clear() { title = "" }
+}
+
 /// The expanded "行事曆" page: the system's month calendar on the left, the selected day's events (and a form to add
 /// one) on the right.
 struct CalendarPageView: View {
     @ObservedObject private var cal = CalendarService.shared
+    @ObservedObject private var draft = EventDraft.shared
+    @EnvironmentObject private var geom: NotchGeometry   // this display's island
     @State private var adding = false
-    @State private var newTitle = ""
-    @State private var newStart = Date()
-    @State private var newMinutes = 30
     @FocusState private var titleFocused: Bool
     private let calendar = Calendar.current
 
@@ -561,48 +575,46 @@ struct CalendarPageView: View {
     private var addForm: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("新增到 \(dayTitle)").font(.system(size: 12, weight: .bold)).foregroundColor(.white.opacity(0.9))
-            TextField("行程名稱", text: $newTitle)
+            TextField("行程名稱", text: $draft.title)
                 .textFieldStyle(.plain).font(.system(size: 13))
                 .padding(.horizontal, 9).padding(.vertical, 6)
                 .background(RoundedRectangle(cornerRadius: 7).fill(Color.white.opacity(0.1)))
                 .focused($titleFocused)
                 .onSubmit(save)
             HStack(spacing: 8) {
-                DatePicker("", selection: $newStart, displayedComponents: .hourAndMinute).labelsHidden().fixedSize()
-                Picker("", selection: $newMinutes) {
+                DatePicker("", selection: $draft.start, displayedComponents: .hourAndMinute).labelsHidden().fixedSize()
+                Picker("", selection: $draft.minutes) {
                     ForEach([15, 30, 45, 60, 90, 120], id: \.self) { Text($0 < 60 ? "\($0) 分鐘" : "\(Double($0) / 60, specifier: "%g") 小時").tag($0) }
                 }
                 .labelsHidden().fixedSize()
                 Spacer()
-                Button("取消") { setAdding(false) }.buttonStyle(.plain).font(.system(size: 11)).foregroundColor(.white.opacity(0.6))
+                Button("取消") { draft.clear(); setAdding(false) }.buttonStyle(.plain).font(.system(size: 11)).foregroundColor(.white.opacity(0.6))
                 Button(action: save) {
                     Text("加入行程").font(.system(size: 11, weight: .bold)).foregroundColor(.black)
                         .padding(.horizontal, 10).padding(.vertical, 4)
                         .background(Capsule().fill(Color.flatGreen)).contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
-                .disabled(CalendarService.cleanTitle(newTitle).isEmpty)
-                .opacity(CalendarService.cleanTitle(newTitle).isEmpty ? 0.4 : 1)
+                .disabled(CalendarService.cleanTitle(draft.title).isEmpty)
+                .opacity(CalendarService.cleanTitle(draft.title).isEmpty ? 0.4 : 1)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     private func setAdding(_ on: Bool) {
-        if on {
-            newStart = CalendarService.defaultStart(on: cal.selectedDay, now: Date(), calendar: calendar)
-            newTitle = ""
-        }
-        NotchPanel.acceptKeyboard(on)
+        if on { draft.open(suggesting: CalendarService.defaultStart(on: cal.selectedDay, now: Date(), calendar: calendar)) }
+        NotchPanel.acceptKeyboard(on, on: geom)
         withAnimation(Motion.standard) { adding = on }
         if on { DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { titleFocused = true } }
     }
 
     private func save() {
         // The day can change in the month picker while the form is open: take the day from it, the time from the form.
-        let hm = calendar.dateComponents([.hour, .minute], from: newStart)
-        let start = calendar.date(bySettingHour: hm.hour ?? 9, minute: hm.minute ?? 0, second: 0, of: cal.selectedDay) ?? newStart
-        guard cal.addEvent(title: newTitle, start: start, minutes: newMinutes) else { return }
+        let hm = calendar.dateComponents([.hour, .minute], from: draft.start)
+        let start = calendar.date(bySettingHour: hm.hour ?? 9, minute: hm.minute ?? 0, second: 0, of: cal.selectedDay) ?? draft.start
+        guard cal.addEvent(title: draft.title, start: start, minutes: draft.minutes) else { return }
+        draft.clear()
         NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
         setAdding(false)
     }

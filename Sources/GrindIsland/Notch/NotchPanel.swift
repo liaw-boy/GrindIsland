@@ -152,8 +152,9 @@ public final class NotchPanel: NSPanel {
     private var outsideSince: Date?
     /// Seconds the pointer may stay outside the expanded island before it collapses: short once the pointer has
     /// been on the island (it collapses as you leave), longer if it never was (opened from the menu, say).
-    /// nil: stay open whatever the pointer does, because a menu is open or the add-event form is being filled in (its
-    /// text would be lost). Esc, 取消 and a click outside still close it.
+    /// nil: stay open whatever the pointer does, because a menu is open or the add-event form is being filled in. Not
+    /// any more once another app has the keyboard (⌘-Tab): the open island would keep Esc and ⌥1–7 from that app. The
+    /// typed text is safe in `EventDraft`.
     static func collapseDelay(menuOpen: Bool, typing: Bool, pointerEntered: Bool) -> TimeInterval? {
         menuOpen || typing ? nil : pointerEntered ? 0.35 : 2.5
     }
@@ -177,7 +178,7 @@ public final class NotchPanel: NSPanel {
     }
 
     private func checkAutoCollapse() {
-        guard let delay = Self.collapseDelay(menuOpen: menuOpen, typing: acceptsKeyboard, pointerEntered: pointerEntered) else {
+        guard let delay = Self.collapseDelay(menuOpen: menuOpen, typing: acceptsKeyboard && isKeyWindow, pointerEntered: pointerEntered) else {
             outsideSince = nil
             return
         }
@@ -280,9 +281,9 @@ public final class NotchPanel: NSPanel {
     }
     public override var canBecomeKey: Bool { acceptsKeyboard }
 
-    /// The add-event form needs typing: the open island (the one the form is on) takes the keyboard while it shows.
-    static func acceptKeyboard(_ on: Bool) {
-        for p in all where on ? p.geom.isExpanded : p.acceptsKeyboard { p.acceptsKeyboard = on }
+    /// The add-event form needs typing: the island it is on (no other display's) takes the keyboard while it shows.
+    static func acceptKeyboard(_ on: Bool, on geom: NotchGeometry) {
+        for p in all where p.geom === geom && p.acceptsKeyboard != on { p.acceptsKeyboard = on }
     }
 
     /// The main island plus one per other display when "顯示在" is "所有螢幕".
