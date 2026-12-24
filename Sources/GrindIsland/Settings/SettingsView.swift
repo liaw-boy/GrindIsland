@@ -548,21 +548,34 @@ final class SettingsWindowController {
     private var window: NSWindow?
 
     func show() {
-        if window == nil {
-            let w = NSWindow(contentViewController: NSHostingController(rootView: SettingsView()))
-            w.title = String(localized: "GrindIsland 設定")
-            w.titleVisibility = .hidden
-            w.titlebarAppearsTransparent = true
-            w.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]
-            w.isMovableByWindowBackground = true
-            w.isReleasedWhenClosed = false
-            w.center()
-            window = w
-        } else if window?.isVisible == false {
-            // A fresh view each time it opens: its @State (login item, cache count, update checks) is read again.
-            window?.contentViewController = NSHostingController(rootView: SettingsView())
-        }
+        let w = window ?? Self.makeWindow()
+        // A fresh view each time it opens: its @State (login item, cache count, update checks) is read again.
+        if !w.isVisible && !w.isMiniaturized { Self.put(NSHostingController(rootView: SettingsView()), in: w) }
+        if window == nil { w.center(); window = w }
         NSApp.activate(ignoringOtherApps: true)
-        window?.makeKeyAndOrderFront(nil)
+        w.makeKeyAndOrderFront(nil)
+    }
+
+    static func makeWindow() -> NSWindow {
+        // 600 for the pages and 32 for the title bar, which SwiftUI keeps free.
+        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 780, height: 632),
+                         styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: true)
+        w.title = String(localized: "GrindIsland 設定")
+        w.titleVisibility = .hidden
+        w.titlebarAppearsTransparent = true
+        w.isMovableByWindowBackground = true
+        w.isReleasedWhenClosed = false
+        // SwiftUI does not notice that the window closed: without this the pages' 2 s timers go on until the app quits.
+        NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { [weak w] _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { if let w, !w.isVisible { put(nil, in: w) } }   // once it has faded out
+        }
+        return w
+    }
+
+    /// AppKit fits the window to a new content before SwiftUI knows its size: the window keeps its place and size.
+    static func put(_ content: NSViewController?, in w: NSWindow) {
+        let frame = w.frame
+        w.contentViewController = content
+        w.setFrame(frame, display: false)
     }
 }
