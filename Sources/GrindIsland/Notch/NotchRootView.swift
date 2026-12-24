@@ -244,8 +244,8 @@ public struct NotchRootView: View {
         // the content out (which does not animate smoothly), the wings and lyric row are driven by the same
         // value: near-critically-damped springs, so everything settles in ~0.25s without bouncing, and the
         // lyric row drops down with the bulge like a hanging drop.
-        let wingSpring = Animation.spring(response: 0.3, dampingFraction: 0.78)
-        let rowSpring = Animation.spring(response: 0.3, dampingFraction: 0.82)
+        let wingSpring = Motion.swell(damping: 0.78)
+        let rowSpring = Motion.swell(damping: 0.82)
         let wing = (width - geom.notchWidth) / 2
         // While swollen each wing is swell.width/2 wider (its centre moves out by a quarter) and the capsule is
         // swell.height taller (its centre moves down by half): move the content by exactly that so it stays centred.
@@ -401,7 +401,7 @@ public struct NotchRootView: View {
         }
         .frame(width: width, height: geom.compactHeight)
         .scaleEffect(swell ? 1.04 : 1)
-        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: swell)
+        .animation(Motion.swell(damping: 0.8), value: swell)
         .scaleEffect(bounce ? 1.07 : 1)
     }
 
@@ -581,7 +581,7 @@ public struct NotchRootView: View {
         let current = lyricService.compactLineIndex
         if index < current { return 1 }
         if index > current { return 0 }
-        return lyricService.compactLineProgress
+        return lyricService.liveCompactProgress(forLine: index)
     }
 
     @ViewBuilder
@@ -651,7 +651,8 @@ public struct NotchRootView: View {
                 let idx = min(max(lineIndex, 0), doc.lines.count - 1)
                 let line = doc.lines[idx]
                 let progress = sweepProgress(forLine: idx)
-                let live: () -> CGFloat = { [lyricService] in lyricService.liveCompactProgress(forLine: idx) }
+                // Paused, nothing moves: no frames. A seek or another offset then redraws through `compactLineProgress`.
+                let live: (() -> CGFloat)? = musicTracker.isPlaying ? { [lyricService] in lyricService.liveCompactProgress(forLine: idx) } : nil
 
                 let so = CGFloat(settings.lyricFontScale)
 

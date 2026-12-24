@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// One lyric line with a left-to-right sweep highlight. Short lines sit centered; lines wider than the
-/// available space scroll as a looping marquee (starting from the beginning for every new line).
+/// available space scroll as a looping marquee (starting from the beginning for every new line), or turn over in
+/// pages with Reduce Motion on.
 public struct FlowingKaraokeView: View {
     public let text: String
     public let translation: String?
@@ -41,6 +42,15 @@ public struct FlowingKaraokeView: View {
     private let marqueeGap: CGFloat = 44
     static let marqueeDelay: Double = 0.8  // pause at the start of every line
     static let fadeInset: CGFloat = 14     // start inside the edge fade so the first characters are fully visible
+
+    /// Reduce Motion: where the text stands on the page for this moment. Each page starts with the end of the one
+    /// before; the last one ends with the text.
+    static func pagedOffset(elapsed: Double, textW: CGFloat, boxW: CGFloat) -> CGFloat {
+        let room = max(boxW - 2 * fadeInset, 1), last = max(textW - room, 0), step = room * 0.8
+        let pages = Int((last / step).rounded(.up)) + 1
+        return fadeInset - min(CGFloat(Int(max(elapsed, 0) / pageSeconds) % pages) * step, last)
+    }
+    static let pageSeconds: Double = 2
 
     private struct WKey: PreferenceKey {
         static var defaultValue: CGFloat = 0
@@ -100,13 +110,15 @@ public struct FlowingKaraokeView: View {
                         let travel = textW + marqueeGap
                         let shift = CGFloat(max(elapsed - Self.marqueeDelay, 0) * Self.marqueeSpeed)
                             .truncatingRemainder(dividingBy: max(travel, 1))
+                        let paged = Motion.isReduced()
+                        let scrolled = paged ? Self.pagedOffset(elapsed: elapsed, textW: textW, boxW: boxW) : Self.fadeInset - shift
 
                         HStack(spacing: marqueeGap) {
                             line(p)
-                            if overflows { line(p) }   // second copy makes the loop seamless
+                            if overflows && !paged { line(p) }   // second copy makes the loop seamless
                         }
                         .fixedSize()
-                        .offset(x: overflows ? Self.fadeInset - shift : (centered ? (boxW - textW) / 2 : 0))
+                        .offset(x: overflows ? scrolled : (centered ? (boxW - textW) / 2 : 0))
                         .opacity(textW > 0 && boxW > 0 ? 1 : 0)   // a fresh view starts unmeasured: hide it until placed, or it flashes at the left edge then jumps to centre
                     }
                 }

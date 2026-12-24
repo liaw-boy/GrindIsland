@@ -12,6 +12,8 @@ enum Motion {
     static var close: Animation { pick(.spring(response: 0.35, dampingFraction: 0.86)) }
     /// Everything else that moves: pages, rows, highlights, covers.
     static var standard: Animation { pick(.spring(response: 0.32, dampingFraction: 0.85)) }
+    /// The closed island and what is on it growing toward the pointer.
+    static func swell(damping: CGFloat) -> Animation { pick(.spring(response: 0.3, dampingFraction: damping)) }
     /// Small answers to the pointer.
     static var quick: Animation { .easeOut(duration: 0.15) }
     /// Rings and percentages filling up to their value.

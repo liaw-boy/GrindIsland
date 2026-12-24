@@ -15,7 +15,7 @@ final class MotionTests: XCTestCase {
         Motion.isReduced = { true }
         XCTAssertEqual(Motion.distance(36), 0)
         XCTAssertEqual(Motion.scale(0.8), 1)
-        for a in [Motion.open, Motion.close, Motion.standard, Motion.fill, Motion.lyric] { XCTAssertEqual(a, .easeOut(duration: 0.2)) }
+        for a in [Motion.open, Motion.close, Motion.standard, Motion.fill, Motion.lyric, Motion.swell(damping: 0.8)] { XCTAssertEqual(a, .easeOut(duration: 0.2)) }
     }
 
     func testTheBarsStandStillWithReduceMotion() {
