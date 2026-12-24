@@ -76,11 +76,12 @@ final class ScreenCaptureTests: XCTestCase {
         // Frames only during the first second, then four seconds of nothing new on screen.
         let from = hostNow - seconds(5)
         for i in 0..<30 { try write(c, from + CMTime(value: CMTimeValue(i), timescale: 30)); usleep(2_000) }
+        let stopped = (hostNow - from).seconds   // 5 s and the time the writing took (seconds on a busy Mac)
         c.finish()
         await fulfillment(of: [ended], timeout: 5)
         let picture = try await AVURLAsset(url: movie).loadTracks(withMediaType: .video)
         let length = try await XCTUnwrap(picture.first).load(.timeRange).duration.seconds
-        XCTAssertEqual(length, 5, accuracy: 0.5)
+        XCTAssertEqual(length, stopped, accuracy: 0.5)
     }
 
     func testAPauseAtTheEndIsNotInTheMovie() async throws {
@@ -89,12 +90,13 @@ final class ScreenCaptureTests: XCTestCase {
         c.onEnd { _ in ended.fulfill() }
         let from = hostNow - seconds(2)
         for i in 0..<30 { try write(c, from + CMTime(value: CMTimeValue(i), timescale: 30)); usleep(2_000) }
+        let paused = (hostNow - from).seconds
         c.setPaused(true)
         try await Task.sleep(nanoseconds: 1_500_000_000)
         c.finish()
         await fulfillment(of: [ended], timeout: 5)
         let length = try await AVURLAsset(url: movie).load(.duration).seconds
-        XCTAssertEqual(length, 2, accuracy: 0.5)
+        XCTAssertEqual(length, paused, accuracy: 0.5)
     }
 
     func testAnInterruptedMovieCanStillBeOpened() async throws {
