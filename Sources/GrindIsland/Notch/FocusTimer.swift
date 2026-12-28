@@ -67,9 +67,14 @@ struct FocusClock: Equatable {
     }
 }
 
+/// The clocks of the 計時 page: focus timer, countdown and stopwatch. Each runs on its own; they share one ticker.
 final class FocusTimer: ObservableObject {
     static let shared = FocusTimer()
     @Published private(set) var clock = FocusClock()
+    @Published private(set) var countdown = Countdown()
+    @Published private(set) var stopwatch = Stopwatch()
+    /// The page's side, kept here because the page is rebuilt every time its tab opens.
+    @Published var side = TimerKind.focus
     /// Ticks once a second while the timer is active, so views showing the time redraw.
     @Published private(set) var now = Date()
     private(set) var ticker: Timer?
@@ -84,6 +89,68 @@ final class FocusTimer: ObservableObject {
     func stop() { clock.stop(); update() }
     /// Ends the current phase now (focus → break, break → done).
     func skip() { if clock.endsAt != nil { clock.endsAt = Date() } else if clock.pausedLeft != nil { clock.resume(at: Date()); clock.endsAt = Date() }; fire(); if clock.isRunning { run() } }
+
+    func startCountdown(_ seconds: TimeInterval) { countdown.start(seconds, at: Date()); run() }
+    func pauseCountdown() { countdown.pause(at: Date()); update() }
+    func resumeCountdown() { countdown.resume(at: Date()); run() }
+    func stopCountdown() { countdown.stop(); update() }
+    func adjustCountdown(minutes: Int) { countdown.adjust(minutes: minutes) }
+
+    func startStopwatch() { stopwatch.start(at: Date()); run() }
+    func pauseStopwatch() { stopwatch.pause(at: Date()); update() }
+    func resetStopwatch() { stopwatch.reset(); update() }
+
+    /// The clock the collapsed island shows: a running one before a paused one, then in `TimerKind`'s order.
+    static func pick(running: [TimerKind], active: [TimerKind]) -> TimerKind? {
+        TimerKind.allCases.first(where: running.contains) ?? TimerKind.allCases.first(where: active.contains)
+    }
+    var shown: TimerKind? { Self.pick(running: TimerKind.allCases.filter(isRunning), active: TimerKind.allCases.filter(isActive)) }
+
+    func isRunning(_ kind: TimerKind) -> Bool {
+        switch kind {
+        case .focus: return clock.isRunning
+        case .countdown: return countdown.isRunning
+        case .stopwatch: return stopwatch.isRunning
+        }
+    }
+    func isActive(_ kind: TimerKind) -> Bool {
+        switch kind {
+        case .focus: return clock.isActive
+        case .countdown: return countdown.isActive
+        case .stopwatch: return stopwatch.isActive
+        }
+    }
+
+    /// How a clock looks right now, on the page and on the collapsed island.
+    struct Face {
+        let icon: String
+        let tint: Color
+        let progress: Double
+        let time: String
+        let minutes: Int      // for the small ring beside the music
+        let status: LocalizedStringKey
+    }
+    func face(_ kind: TimerKind) -> Face {
+        switch kind {
+        case .focus:
+            let left = clock.remaining(at: now)
+            return Face(icon: clock.phase == .focus ? "flame.fill" : "cup.and.saucer.fill", tint: tint,
+                        progress: clock.isActive ? clock.progress(at: now) : 0,
+                        time: FocusClock.format(left), minutes: Int((left / 60).rounded(.up)),
+                        status: !clock.isActive ? "準備專注" : !clock.isRunning ? "已暫停" : clock.phase == .focus ? "專注中" : "休息中")
+        case .countdown:
+            let left = countdown.remaining(at: now)
+            return Face(icon: "hourglass", tint: .flatAmber, progress: countdown.progress(at: now),
+                        time: ScreenRecorder.elapsed(left.rounded(.up)), minutes: Int((left / 60).rounded(.up)),
+                        status: countdown.isDone ? "時間到" : !countdown.isActive ? "準備倒數" : countdown.isRunning ? "倒數中" : "已暫停")
+        case .stopwatch:
+            let t = stopwatch.elapsed(at: now)
+            return Face(icon: "stopwatch.fill", tint: .flatGreen,
+                        progress: t.truncatingRemainder(dividingBy: 60) / 60,   // it has no end: one round a minute
+                        time: ScreenRecorder.elapsed(t), minutes: Int(t / 60),
+                        status: !stopwatch.isActive ? "準備計時" : stopwatch.isRunning ? "計時中" : "已暫停")
+        }
+    }
 
     private func run() {
         update()
@@ -100,12 +167,18 @@ final class FocusTimer: ObservableObject {
                 : IslandNotice(icon: "flame.fill", tint: Self.focusTint, title: String(localized: "休息結束"),
                                detail: String(localized: "準備開始下一輪專注"), trailing: "✓"), seconds: 6)
         }
+        // shortcut: ending together with the focus timer, only this notice is seen; queue notices if that ever matters.
+        if countdown.tick(at: Date()) {
+            NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+            NoticeCenter.shared.post(IslandNotice(icon: "hourglass", tint: .flatAmber, title: String(localized: "時間到"),
+                                                  detail: String(localized: "\(ScreenRecorder.elapsed(countdown.length)) 倒數結束"), trailing: "✓"), seconds: 10)
+        }
         update()
     }
 
     private func update() {
         now = Date()
-        if !clock.isRunning { ticker?.invalidate(); ticker = nil }
+        if !TimerKind.allCases.contains(where: isRunning) { ticker?.invalidate(); ticker = nil }
     }
 }
 
@@ -126,73 +199,161 @@ struct FocusRing: View {
     }
 }
 
-/// The expanded "計時" page: a big ring with the time, presets and controls.
-struct FocusTimerView: View {
+/// The expanded "計時" page: a big ring with the time; beside it the switch between the clocks and the chosen one's controls.
+struct TimerPage: View {
     @ObservedObject private var timer = FocusTimer.shared
 
     var body: some View {
-        let c = timer.clock
         HStack(spacing: 28) {
-            ZStack {
-                FocusRing(progress: c.isActive ? c.progress(at: timer.now) : 0, tint: timer.tint, lineWidth: 7)
-                VStack(spacing: 2) {
-                    Text(FocusClock.format(c.remaining(at: timer.now)))
-                        .font(.system(size: 26, weight: .semibold, design: .rounded)).monospacedDigit()
-                        .foregroundColor(.white)
-                        .contentTransition(.numericText(countsDown: true))
-                        .animation(Motion.standard, value: Int(c.remaining(at: timer.now)))
-                    Text(!c.isActive ? "準備專注" : !c.isRunning ? "已暫停" : c.phase == .focus ? "專注中" : "休息中")
-                        .font(.system(size: 11, weight: .medium)).foregroundColor(timer.tint)
+            TimerDial(face: timer.face(timer.side), countsDown: timer.side != .stopwatch)
+                .id(timer.side)   // another clock's time does not roll in from this one's
+            VStack(alignment: .leading, spacing: 9) {
+                IslandSegmented(selection: $timer.side,
+                                options: [(.focus, String(localized: "專注")), (.countdown, String(localized: "倒數")), (.stopwatch, String(localized: "計時器"))],
+                                compact: true)
+                switch timer.side {
+                case .focus: FocusControls(timer: timer)
+                case .countdown: CountdownControls(timer: timer)
+                case .stopwatch: StopwatchControls(timer: timer)
                 }
             }
-            .frame(width: 118, height: 118)
-
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 6) {
-                    ForEach(FocusClock.presets) { p in
-                        let on = c.preset == p
-                        Button { timer.start(p) } label: {
-                            Text(p.label).font(.system(size: 12, weight: .semibold)).monospacedDigit()
-                                .foregroundColor(on ? .black : .white.opacity(0.85))
-                                .padding(.horizontal, 10).padding(.vertical, 5)
-                                .background(Capsule().fill(on ? timer.tint : Color.white.opacity(0.1)))
-                                .contentShape(Capsule())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(on ? .isSelected : [])
-                        .help("專注 \(p.focus) 分鐘・休息 \(p.rest) 分鐘")
-                    }
-                }
-                HStack(spacing: 10) {
-                    control(c.isRunning ? "pause.fill" : "play.fill", c.isRunning ? "暫停" : c.pausedLeft != nil ? "繼續" : "開始專注", big: true) {
-                        if c.isRunning { timer.pause() } else if c.pausedLeft != nil { timer.resume() } else { timer.start(c.preset) }
-                    }
-                    control("forward.end.fill", c.phase == .focus ? "跳到休息" : "跳過休息") { timer.skip() }.disabled(!c.isActive).opacity(c.isActive ? 1 : 0.35)
-                    control("stop.fill", "結束計時") { timer.stop() }.disabled(!c.isActive).opacity(c.isActive ? 1 : 0.35)
-                }
-                HStack(spacing: 4) {
-                    ForEach(0..<4, id: \.self) { i in
-                        Circle().fill(i < c.dots ? FocusTimer.focusTint : Color.white.opacity(0.15)).frame(width: 7, height: 7)
-                    }
-                    Text("已完成 \(c.cycles) 輪").font(.system(size: 11)).foregroundColor(.white.opacity(0.55)).padding(.leading, 4)
-                }
-            }
+            .frame(width: 220, height: 126, alignment: .topLeading)   // the same on every side, so the ring stays put
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .animation(Motion.standard, value: c)
+        .animation(Motion.standard, value: timer.clock)
+        .animation(Motion.standard, value: timer.countdown)
+        .animation(Motion.standard, value: timer.stopwatch)
     }
+}
 
-    private func control(_ icon: String, _ name: LocalizedStringKey, big: Bool = false, _ action: @escaping () -> Void) -> some View {
+private struct TimerDial: View {
+    let face: FocusTimer.Face
+    let countsDown: Bool
+
+    var body: some View {
+        ZStack {
+            FocusRing(progress: face.progress, tint: face.tint, lineWidth: 7)
+            VStack(spacing: 2) {
+                Text(face.time)
+                    .font(.system(size: 26, weight: .semibold, design: .rounded)).monospacedDigit()
+                    .foregroundColor(.white)
+                    .lineLimit(1).minimumScaleFactor(0.6)   // "1:30:00"
+                    .contentTransition(.numericText(countsDown: countsDown))
+                    .animation(Motion.standard, value: face.time)
+                Text(face.status).font(.system(size: 11, weight: .medium)).foregroundColor(face.tint)
+            }
+            .frame(width: 92)
+        }
+        .frame(width: 118, height: 118)
+    }
+}
+
+private struct FocusControls: View {
+    @ObservedObject var timer: FocusTimer
+
+    var body: some View {
+        let c = timer.clock
+        HStack(spacing: 6) {
+            ForEach(FocusClock.presets) { p in
+                TimerPill(label: p.label, on: c.preset == p, tint: timer.tint) { timer.start(p) }
+                    .help("專注 \(p.focus) 分鐘・休息 \(p.rest) 分鐘")
+            }
+        }
+        HStack(spacing: 10) {
+            TimerButton(icon: c.isRunning ? "pause.fill" : "play.fill", name: c.isRunning ? "暫停" : c.pausedLeft != nil ? "繼續" : "開始專注", big: true) {
+                if c.isRunning { timer.pause() } else if c.pausedLeft != nil { timer.resume() } else { timer.start(c.preset) }
+            }
+            TimerButton(icon: "forward.end.fill", name: c.phase == .focus ? "跳到休息" : "跳過休息", enabled: c.isActive) { timer.skip() }
+            TimerButton(icon: "stop.fill", name: "結束計時", enabled: c.isActive) { timer.stop() }
+        }
+        HStack(spacing: 4) {
+            ForEach(0..<4, id: \.self) { i in
+                Circle().fill(i < c.dots ? FocusTimer.focusTint : Color.white.opacity(0.15)).frame(width: 7, height: 7)
+            }
+            Text("已完成 \(c.cycles) 輪").font(.system(size: 11)).foregroundColor(.white.opacity(0.55)).padding(.leading, 4)
+        }
+    }
+}
+
+private struct CountdownControls: View {
+    @ObservedObject var timer: FocusTimer
+
+    var body: some View {
+        let c = timer.countdown
+        HStack(spacing: 6) {
+            TimerButton(icon: "minus", name: "少 1 分鐘", size: 25, enabled: !c.isActive && c.length > Countdown.lengths.lowerBound) { timer.adjustCountdown(minutes: -1) }
+                .buttonRepeatBehavior(.enabled)
+            ForEach(Countdown.presets, id: \.self) { m in
+                TimerPill(label: "\(m)", on: c.length == TimeInterval(m * 60), tint: .flatAmber) { timer.startCountdown(TimeInterval(m * 60)) }
+                    .help("倒數 \(m) 分鐘").accessibilityLabel(Text("倒數 \(m) 分鐘"))
+            }
+            TimerButton(icon: "plus", name: "多 1 分鐘", size: 25, enabled: !c.isActive && c.length < Countdown.lengths.upperBound) { timer.adjustCountdown(minutes: 1) }
+                .buttonRepeatBehavior(.enabled)
+        }
+        HStack(spacing: 10) {
+            TimerButton(icon: c.isRunning ? "pause.fill" : "play.fill", name: c.isRunning ? "暫停" : c.pausedLeft != nil ? "繼續" : "開始倒數", big: true) {
+                if c.isRunning { timer.pauseCountdown() } else if c.pausedLeft != nil { timer.resumeCountdown() } else { timer.startCountdown(c.length) }
+            }
+            TimerButton(icon: "stop.fill", name: "結束倒數", enabled: c.isActive || c.isDone) { timer.stopCountdown() }
+        }
+    }
+}
+
+private struct StopwatchControls: View {
+    @ObservedObject var timer: FocusTimer
+
+    var body: some View {
+        let s = timer.stopwatch
+        HStack(spacing: 10) {
+            TimerButton(icon: s.isRunning ? "pause.fill" : "play.fill", name: s.isRunning ? "暫停" : s.isActive ? "繼續" : "開始計時", big: true) {
+                if s.isRunning { timer.pauseStopwatch() } else { timer.startStopwatch() }
+            }
+            TimerButton(icon: "arrow.counterclockwise", name: "歸零", enabled: s.isActive) { timer.resetStopwatch() }
+        }
+        .frame(maxHeight: .infinity)   // the only row of this side: centred in what is left
+    }
+}
+
+private struct TimerPill: View {
+    let label: String
+    let on: Bool
+    let tint: Color
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(label).font(.system(size: 12, weight: .semibold)).monospacedDigit()
+                .foregroundColor(on ? .black : .white.opacity(0.85))
+                .padding(.horizontal, 10).padding(.vertical, 5)
+                .background(Capsule().fill(on ? tint : Color.white.opacity(0.1)))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+private struct TimerButton: View {
+    let icon: String
+    let name: LocalizedStringKey
+    var big = false
+    var size: CGFloat = 30
+    var enabled = true
+    let action: () -> Void
+
+    var body: some View {
+        let side = big ? 38 : size
         Button(action: action) {
             Image(systemName: icon)
                 .font(.system(size: big ? 15 : 12, weight: .bold))
                 .foregroundColor(big ? .black : .white)
-                .frame(width: big ? 38 : 30, height: big ? 38 : 30)
+                .frame(width: side, height: side)
                 .background(Circle().fill(big ? Color.white : Color.white.opacity(0.12)))
                 .contentShape(Circle())
                 .contentTransition(.symbolEffect(.replace))
         }
         .buttonStyle(.plain)
         .named(name)
+        .disabled(!enabled).opacity(enabled ? 1 : 0.35)
     }
 }

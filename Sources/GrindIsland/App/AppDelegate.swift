@@ -106,6 +106,16 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         CalendarService.shared.start()   // only if access was granted before; never asks at launch
         // `--test-timer` starts a 25/5 focus timer at launch (to check its displays without clicking).
         if LaunchArgs.all.contains("--test-timer") { FocusTimer.shared.start(FocusClock.presets[0]) }
+        // `--test-countdown=<seconds>` and `--test-stopwatch` start those and open the 計時 page on their side.
+        if let arg = LaunchArgs.all.first(where: { $0.hasPrefix("--test-countdown=") }),
+           let seconds = Double(arg.dropFirst("--test-countdown=".count)), seconds > 0 {
+            FocusTimer.shared.side = .countdown
+            FocusTimer.shared.startCountdown(seconds)
+        }
+        if LaunchArgs.all.contains("--test-stopwatch") {
+            FocusTimer.shared.side = .stopwatch
+            FocusTimer.shared.startStopwatch()
+        }
         // `--test-month=2027-01` opens the mini calendar on that month (to check a six-week month's layout).
         if let arg = LaunchArgs.all.first(where: { $0.hasPrefix("--test-month=") }) {
             let p = arg.dropFirst("--test-month=".count).split(separator: "-").compactMap { Int($0) }

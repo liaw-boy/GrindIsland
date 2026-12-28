@@ -199,21 +199,21 @@ public struct NotchRootView: View {
     /// What the collapsed island shows, most important first:
     /// 1. A Mac notice (volume, brightness, charging, AirPods…): it lasts seconds, and what you just adjusted must
     ///    answer at once, so it goes over everything (but while recording only as the text between the wings).
-    /// 2. A screen recording, 3. a meeting about to start, 4. music, 5. the focus timer.
+    /// 2. A screen recording, 3. a meeting about to start, 4. music, 5. a timer (focus, countdown, stopwatch).
     private var sysNotice: IslandNotice? { notices.current }
-    /// The focus timer owns the collapsed bar when it runs and no music plays (with music it sits in the right wing).
+    /// A timer owns the collapsed bar when it runs and no music plays (with music it sits in the right wing).
     private var timerBar: Bool { noticeKind == 3 }
     /// A meeting about to start: over the music only in its last 2 minutes, otherwise when nothing plays.
     private var meeting: CalendarService.Item? {
         guard let m = calendar.upcoming else { return nil }
         return !musicTracker.isPlaying || m.start.timeIntervalSince(calendar.now) <= 120 ? m : nil
     }
-    /// What the collapsed island is showing: 0 music, 2 a Mac notice, 3 the focus timer, 4 a meeting about to start,
+    /// What the collapsed island is showing: 0 music, 2 a Mac notice, 3 a timer, 4 a meeting about to start,
     /// 5 a screen recording. Ranked as described at `sysNotice` (a recording right after the Mac notice; the
     /// wings keep its pause and stop buttons all the time).
     private var noticeKind: Int {
         Self.rank(macNotice: notices.current != nil, meeting: meeting != nil,
-                  timerAlone: focus.clock.isActive && !musicTracker.isPlaying, recording: recorder.recording)
+                  timerAlone: focus.shown != nil && !musicTracker.isPlaying, recording: recorder.recording)
     }
 
     static func rank(macNotice: Bool, meeting: Bool, timerAlone: Bool, recording: Bool = false) -> Int {
@@ -300,7 +300,7 @@ public struct NotchRootView: View {
                         meetingTrailing(m).transition(.wingSwap)
                     } else if timerBar {
                         timerTrailing.transition(.wingSwap)
-                    } else if focus.clock.isActive {
+                    } else if focus.shown != nil {
                         timerMini.transition(.wingSwap)   // music plays: the timer shares the right wing
                     } else {
                         MiniAudioVisualizer(isPlaying: musicTracker.isPlaying, tint: tint)
@@ -391,7 +391,7 @@ public struct NotchRootView: View {
                     meetingTrailing(m).transition(.wingSwap)
                 } else if timerBar {
                     timerTrailing.transition(.wingSwap)
-                } else if focus.clock.isActive {
+                } else if focus.shown != nil {
                     timerMini.transition(.wingSwap)
                 } else {
                     MiniAudioVisualizer(isPlaying: musicTracker.isPlaying, tint: tint).transition(.wingSwap)
@@ -416,29 +416,33 @@ public struct NotchRootView: View {
             .contentTransition(.numericText(countsDown: true))
     }
 
+    /// `.focus` only while a timer that just ended fades out.
+    private var timerFace: FocusTimer.Face { focus.face(focus.shown ?? .focus) }
+
     private var timerIcon: some View {
-        let c = focus.clock
+        let f = timerFace
         return ZStack {
-            FocusRing(progress: c.progress(at: focus.now), tint: focus.tint, lineWidth: 3.2)
-            Image(systemName: c.phase == .focus ? "flame.fill" : "cup.and.saucer.fill")
-                .font(.system(size: 13, weight: .bold)).foregroundColor(focus.tint)
+            FocusRing(progress: f.progress, tint: f.tint, lineWidth: 3.2)
+            Image(systemName: f.icon)
+                .font(.system(size: 13, weight: .bold)).foregroundColor(f.tint)
         }
         .frame(width: 30, height: 30)
     }
 
     /// No rolling digits: a roll lasts most of a second, so the app would be drawing for the whole session (5% CPU).
     private var timerTrailing: some View {
-        Text(FocusClock.format(focus.clock.remaining(at: focus.now)))
-            .modifier(WingValue(color: focus.tint))
+        Text(timerFace.time)
+            .modifier(WingValue(color: timerFace.tint))
     }
 
-    /// The timer squeezed beside the music: a small ring with the minutes left inside.
+    /// The timer squeezed beside the music: a small ring with its minutes inside.
     private var timerMini: some View {
-        let c = focus.clock
+        let f = timerFace
         return ZStack {
-            FocusRing(progress: c.progress(at: focus.now), tint: focus.tint, lineWidth: 2.2)
-            Text("\(Int((c.remaining(at: focus.now) / 60).rounded(.up)))")
-                .font(.system(size: 9, weight: .bold)).monospacedDigit().foregroundColor(focus.tint)
+            FocusRing(progress: f.progress, tint: f.tint, lineWidth: 2.2)
+            Text("\(f.minutes)")
+                .font(.system(size: 9, weight: .bold)).monospacedDigit().foregroundColor(f.tint)
+                .lineLimit(1).minimumScaleFactor(0.6).frame(width: 14)   // "180"
         }
         .frame(width: 20, height: 20)
     }
@@ -569,6 +573,7 @@ public struct NotchRootView: View {
             case _ where recorder.recording: 6   // the controls page has the stop button
             default: nil
             }
+            if noticeKind == 3, let kind = focus.shown { focus.side = kind }
             if let page, !settings.hiddenTabs.contains(page) { selectedTab = page }
             geom.isExpanded = true
         }
@@ -631,6 +636,12 @@ public struct NotchRootView: View {
                     Text("會議:").font(.system(size: 11.5, weight: .bold)).foregroundColor(m.color)
                     Text(m.title).font(.system(size: 11.5, weight: .medium)).foregroundColor(.white).lineLimit(1)
                 }
+            } else if timerBar, focus.shown != .focus {
+                HStack(spacing: 0) {
+                    Text(timerFace.status)
+                    if focus.shown == .countdown { Text(verbatim: ": ") + Text(verbatim: ScreenRecorder.elapsed(focus.countdown.length)).foregroundColor(.white) }
+                }
+                .font(.system(size: 11.5, weight: .bold)).foregroundColor(timerFace.tint)
             } else if timerBar {
                 let c = focus.clock
                 HStack(spacing: 5) {
@@ -751,7 +762,7 @@ public struct NotchRootView: View {
                 Group {
                     switch selectedTab {
                     case 0: NowPlayingView(hideArtwork: artFlies)
-                    case 2: FocusTimerView()
+                    case 2: TimerPage()
                     case 3: CalendarPageView()
                     case 4: ShelfPage()
                     case 5: SystemPageView()

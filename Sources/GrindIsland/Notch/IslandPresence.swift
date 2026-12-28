@@ -31,7 +31,8 @@ final class IslandPresence: ObservableObject {
             .switchToLatest()
             .prepend(false)
         let attentionNow = NoticeCenter.shared.$current
-            .combineLatest(FocusTimer.shared.$clock.map(\.isActive).removeDuplicates(),
+            .combineLatest(FocusTimer.shared.$clock.combineLatest(FocusTimer.shared.$countdown, FocusTimer.shared.$stopwatch)
+                               .map { $0.isActive || $1.isActive || $2.isActive }.removeDuplicates(),
                            CalendarService.shared.$items.combineLatest(AppSettings.shared.$meetingAlerts)
                                .map { items, on in on && CalendarService.upcoming(in: items, now: Date()) != nil }.removeDuplicates())
             .map { notice, timer, meeting in notice != nil || timer || meeting }
