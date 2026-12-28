@@ -30,5 +30,9 @@ final class PaletteTests: XCTestCase {
             }
         }
         XCTAssertGreaterThanOrEqual(contrast(NSColor(.flatRed), .white), 4.5)
+        // "Clear" and "Reset" in the settings: rose on a button on a card, on the greyer window of older systems.
+        try XCTUnwrap(NSAppearance(named: .aqua)).performAsCurrentDrawingAppearance {
+            XCTAssertGreaterThanOrEqual(contrast(NSColor(.flatRose), NSColor(srgbRed: 0.79, green: 0.79, blue: 0.79, alpha: 1)), 4.5)
+        }
     }
 }

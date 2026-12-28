@@ -9,7 +9,7 @@ extension Color {
     static let flatAmber = flat("amber", dark: (1.00, 0.72, 0.32), light: (0.55, 0.33, 0.02))
     static let flatViolet = flat("violet", dark: (0.75, 0.60, 1.00), light: (0.40, 0.32, 0.62))
     static let flatYellow = flat("yellow", dark: (1.00, 0.84, 0.04), light: (0.46, 0.36, 0.02))
-    static let flatRose = flat("rose", dark: (1.00, 0.50, 0.62), light: (0.68, 0.20, 0.22))
+    static let flatRose = flat("rose", dark: (1.00, 0.50, 0.62), light: (0.58, 0.14, 0.17))
     /// Behind white text: a tile that is recording.
     static let flatRed = Color(red: 0.76, green: 0.24, blue: 0.22)
 
