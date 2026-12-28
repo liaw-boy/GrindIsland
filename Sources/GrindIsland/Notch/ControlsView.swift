@@ -47,23 +47,23 @@ struct ControlsView: View {
               GridRow {
                 tile("rectangle.inset.filled", String(localized: "全螢幕截圖")) { recorder.screenshot(.screen) }
                 tile("camera.viewfinder", String(localized: "選取截圖")) { recorder.screenshot(.pick) }
-                tile("text.viewfinder", String(localized: "擷取文字")) { TextGrabber.shared.grab() }
+                tile("text.viewfinder", String(localized: "擷取文字"), tint: .green) { TextGrabber.shared.grab() }
                 if settings.screenRecording || recorder.busy {   // turned off in settings: no button that does nothing
                     tile(recorder.recording ? "stop.fill" : "record.circle", recorder.recording
                          ? ScreenRecorder.elapsed(recorder.elapsed) : recorder.starting ? String(localized: "準備錄影") : String(localized: "螢幕錄影（按鈕）", defaultValue: "螢幕錄影"),
                          tint: .red, on: recorder.busy) { recorder.toggle() }
                 }
-                tile(muted ? "speaker.slash.fill" : "speaker.fill", muted ? String(localized: "已靜音") : String(localized: "靜音"), on: muted) {
+                tile(muted ? "speaker.slash.fill" : "speaker.fill", muted ? String(localized: "已靜音") : String(localized: "靜音"), tint: .orange, on: muted) {
                     guard let dev = MediaKeys.Audio.defaultOutput() else { return }
                     if MediaKeys.Audio.setMuted(dev, !muted) { muted.toggle() }
                 }
               }
               GridRow {
-                tile("moon.zzz.fill", String(localized: "睡眠")) { Self.sleepMac() }
-                tile("lock.fill", String(localized: "鎖定螢幕（按鈕）", defaultValue: "鎖定螢幕")) { Self.lockScreen() }
+                tile("moon.zzz.fill", String(localized: "睡眠"), tint: .indigo) { Self.sleepMac() }
+                tile("lock.fill", String(localized: "鎖定螢幕（按鈕）", defaultValue: "鎖定螢幕"), tint: .mint) { Self.lockScreen() }
                 tile(awake.isOn ? "cup.and.saucer.fill" : "cup.and.saucer", awake.isOn ? String(localized: "喚醒中") : String(localized: "保持喚醒（按鈕）", defaultValue: "保持喚醒"),
-                     on: awake.isOn) { awake.toggle() }
-                tile("eject.fill", ejectNote ?? String(localized: "退出磁碟（按鈕）", defaultValue: "退出磁碟")) {
+                     tint: .yellow, on: awake.isOn) { awake.toggle() }
+                tile("eject.fill", ejectNote ?? String(localized: "退出磁碟（按鈕）", defaultValue: "退出磁碟"), tint: .cyan) {
                     // Read now, not the list from up to a second ago: a disk plugged in since must not be ejected
                     // unasked. Several disks: choose; exactly one (or none, which says so): eject it at once.
                     let now = Self.ejectableVolumes()
@@ -145,7 +145,7 @@ struct ControlsView: View {
                     .minimumScaleFactor(0.7).padding(.horizontal, 2)   // for a passing status only: names must fit (LocalizationTests)
             }
             .frame(width: Self.tileWidth, height: 42)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(!on ? Color.white.opacity(0.08) : tint == .red ? .flatRed : .white.opacity(0.9)))
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(!on ? Color.white.opacity(0.08) : tint == .red ? .flatRed : tint.opacity(0.85)))
             .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 

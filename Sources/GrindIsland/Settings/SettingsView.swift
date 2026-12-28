@@ -18,6 +18,18 @@ struct SettingsView: View {
             case .about: return "info.circle"
             }
         }
+        var tint: Color {
+            switch self {
+            case .general: return .blue
+            case .features: return .indigo
+            case .lyrics: return .pink
+            case .notices: return .orange
+            case .shelf: return .teal
+            case .privacy: return .green
+            case .permissions: return .cyan
+            case .about: return .gray
+            }
+        }
     }
 
     @ObservedObject private var s = AppSettings.shared
@@ -91,7 +103,7 @@ struct SettingsView: View {
                 Button { withAnimation(K.spring) { page = p } } label: {
                 HStack(spacing: 10) {
                     Image(systemName: p.icon).font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(page == p ? K.accent : K.secondary).frame(width: 18)
+                        .foregroundColor(page == p ? p.tint : K.secondary).frame(width: 18)
                     Text(LocalizedStringKey(p.rawValue)).font(.system(size: 13, weight: page == p ? .semibold : .regular))
                         .foregroundColor(page == p ? .primary : .primary.opacity(0.75))
                     Spacer()

@@ -24,6 +24,7 @@ final class PaletteTests: XCTestCase {
             try XCTUnwrap(NSAppearance(named: look)).performAsCurrentDrawingAppearance {
                 for (name, c) in colours {
                     let text = NSColor(c).usingColorSpace(.sRGB)!
+                    if look == .darkAqua { XCTAssertGreaterThan(text.saturationComponent, 0.39, "\(name) looks grey on the island") }
                     for g in grounds { XCTAssertGreaterThanOrEqual(contrast(text, g), 4.5, "\(name) on \(g), \(look.rawValue)") }
                 }
             }

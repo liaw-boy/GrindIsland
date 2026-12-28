@@ -4,7 +4,7 @@ import SwiftUI
 /// Controls in the app's own look, for the settings window (light or dark, like the system) and the island (always dark).
 enum IslandStyleKit {
     static let accent = Color.flatBlue
-    static let on = Color(red: 0.27, green: 0.58, blue: 0.38)   // a switch that is on, in both looks
+    static let on = Color(red: 0.3, green: 0.8, blue: 0.45)   // a switch that is on, in both looks
     static let card = Color.primary.opacity(0.05)
     static let cardLine = Color.primary.opacity(0.09)
     static let secondary = Color.primary.opacity(0.65)
