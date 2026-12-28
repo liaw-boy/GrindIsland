@@ -281,13 +281,13 @@ private struct CountdownControls: View {
     var body: some View {
         let c = timer.countdown
         HStack(spacing: 6) {
-            TimerButton(icon: "minus", name: "少 1 分鐘", size: 25, enabled: !c.isActive && c.length > Countdown.lengths.lowerBound) { timer.adjustCountdown(minutes: -1) }
+            TimerButton(icon: "minus", name: "少 1 分鐘", size: 25, enabled: c.canAdjust(minutes: -1)) { timer.adjustCountdown(minutes: -1) }
                 .buttonRepeatBehavior(.enabled)
             ForEach(Countdown.presets, id: \.self) { m in
                 TimerPill(label: "\(m)", on: c.length == TimeInterval(m * 60), tint: .flatAmber) { timer.startCountdown(TimeInterval(m * 60)) }
                     .help("倒數 \(m) 分鐘").accessibilityLabel(Text("倒數 \(m) 分鐘"))
             }
-            TimerButton(icon: "plus", name: "多 1 分鐘", size: 25, enabled: !c.isActive && c.length < Countdown.lengths.upperBound) { timer.adjustCountdown(minutes: 1) }
+            TimerButton(icon: "plus", name: "多 1 分鐘", size: 25, enabled: c.canAdjust(minutes: 1)) { timer.adjustCountdown(minutes: 1) }
                 .buttonRepeatBehavior(.enabled)
         }
         HStack(spacing: 10) {
@@ -295,6 +295,14 @@ private struct CountdownControls: View {
                 if c.isRunning { timer.pauseCountdown() } else if c.pausedLeft != nil { timer.resumeCountdown() } else { timer.startCountdown(c.length) }
             }
             TimerButton(icon: "stop.fill", name: "結束倒數", enabled: c.isActive || c.isDone) { timer.stopCountdown() }
+            Spacer(minLength: 0)
+            HStack(spacing: 6) {
+                TimerButton(icon: "minus", name: "少 1 小時", size: 25, enabled: c.canAdjust(minutes: -60)) { timer.adjustCountdown(minutes: -60) }
+                    .buttonRepeatBehavior(.enabled)
+                Text("1 小時").font(.system(size: 11, weight: .medium)).foregroundColor(.white.opacity(c.isActive ? 0.3 : 0.55)).fixedSize()
+                TimerButton(icon: "plus", name: "多 1 小時", size: 25, enabled: c.canAdjust(minutes: 60)) { timer.adjustCountdown(minutes: 60) }
+                    .buttonRepeatBehavior(.enabled)
+            }
         }
     }
 }

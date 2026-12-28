@@ -159,6 +159,8 @@
 "倒數 %lld 分鐘" = "%lld min countdown";
 "少 1 分鐘" = "1 minute less";
 "多 1 分鐘" = "1 minute more";
+"少 1 小時" = "1 hour less";
+"多 1 小時" = "1 hour more";
 "開始倒數" = "Start Countdown";
 "結束倒數" = "End Countdown";
 "開始計時" = "Start Stopwatch";

@@ -33,10 +33,14 @@ final class TimerClocksTests: XCTestCase {
 
     func testCountdownLengthStaysInRangeAndFixedWhileActive() {
         var c = Countdown()
-        c.adjust(minutes: -99)
-        XCTAssertEqual(c.length, 60)
-        c.adjust(minutes: 999)
-        XCTAssertEqual(c.length, 180 * 60)
+        c.adjust(minutes: -60)
+        XCTAssertEqual(c.length, 300, "an hour does not come off five minutes")
+        c.adjust(minutes: -4)
+        XCTAssertFalse(c.canAdjust(minutes: -1))
+        for _ in 0..<30 { c.adjust(minutes: 60) }
+        XCTAssertEqual(c.length, 23 * 3600 + 60, "the minutes stay")
+        for _ in 0..<99 { c.adjust(minutes: 1) }
+        XCTAssertEqual(c.length, 24 * 3600)
         c.start(300, at: t0)
         c.adjust(minutes: 1)
         XCTAssertEqual(c.length, 300)
@@ -84,6 +88,29 @@ final class TimerClocksTests: XCTestCase {
         sub.cancel()
         XCTAssertNil(t.shown)
         XCTAssertNil(t.ticker)
+    }
+
+    func testEachClockKeepsTheIslandUp() {
+        let hides = AppSettings.shared.autoHideWhenIdle
+        AppSettings.shared.autoHideWhenIdle = true
+        defer { AppSettings.shared.autoHideWhenIdle = hides }
+        let t = FocusTimer.shared, island = IslandPresence.shared
+        func wait(until active: Bool, _ what: String) {
+            let end = Date().addingTimeInterval(2)
+            while island.isActive != active, Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+            XCTAssertEqual(island.isActive, active, what)
+        }
+        defer { t.stopCountdown(); t.resetStopwatch() }
+        NoticeCenter.shared.dismiss()
+        wait(until: false, "nothing runs")
+        t.startCountdown(60)
+        wait(until: true, "countdown")
+        t.stopCountdown()
+        wait(until: false, "countdown stopped")
+        t.startStopwatch()
+        wait(until: true, "stopwatch")
+        t.resetStopwatch()
+        wait(until: false, "stopwatch reset")
     }
 
     func testFaceTimes() {

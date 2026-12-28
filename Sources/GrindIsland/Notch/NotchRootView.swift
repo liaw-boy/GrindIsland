@@ -440,7 +440,7 @@ public struct NotchRootView: View {
         let f = timerFace
         return ZStack {
             FocusRing(progress: f.progress, tint: f.tint, lineWidth: 2.2)
-            Text("\(f.minutes)")
+            Text(verbatim: f.minutes > 180 ? "\((f.minutes + 30) / 60)h" : "\(f.minutes)")
                 .font(.system(size: 9, weight: .bold)).monospacedDigit().foregroundColor(f.tint)
                 .lineLimit(1).minimumScaleFactor(0.6).frame(width: 14)   // "180"
         }
