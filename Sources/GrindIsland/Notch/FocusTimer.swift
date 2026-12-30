@@ -421,7 +421,7 @@ private struct TimerPill: View {
     }
 }
 
-private struct TimerButton: View {
+struct TimerButton: View {
     let icon: String
     let name: LocalizedStringKey
     var big = false

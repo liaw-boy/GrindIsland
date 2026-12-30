@@ -3,8 +3,8 @@ import Combine
 import EventKit
 import SwiftUI
 
-/// Today's upcoming events from the Mac's calendars (read-only). Access is only requested when the user asks for it
-/// on the calendar page, never at launch.
+/// Today's upcoming events from the Mac's calendars, and adding, changing and deleting them. Access is only
+/// requested when the user asks for it on the calendar page, never at launch.
 final class CalendarService: ObservableObject {
     static let shared = CalendarService()
 
@@ -17,6 +17,8 @@ final class CalendarService: ObservableObject {
         /// A meeting link (https only) found in the event's URL, location or notes.
         let joinURL: URL?
         var allDay = false
+        var editable = false
+        var repeats = false
     }
 
     @Published private(set) var items: [Item] = []
@@ -314,10 +316,11 @@ final class CalendarService: ObservableObject {
     }
 
     private static func item(_ e: EKEvent) -> Item {
-        Item(id: e.calendarItemIdentifier + "\(e.startDate.timeIntervalSince1970)", title: e.title ?? String(localized: "（無標題）"),
+        Item(id: CalendarEdits.key(e), title: e.title ?? String(localized: "（無標題）"),
              start: e.startDate, end: e.endDate,
              color: Color(nsColor: e.calendar?.color ?? .systemBlue),
-             joinURL: meetingLink(url: e.url, location: e.location, notes: e.notes), allDay: e.isAllDay)
+             joinURL: meetingLink(url: e.url, location: e.location, notes: e.notes), allDay: e.isAllDay,
+             editable: CalendarEdits.isEditable(e), repeats: e.hasRecurrenceRules || e.isDetached)
     }
 
     /// Events of the selected day.
@@ -346,8 +349,27 @@ final class CalendarService: ObservableObject {
         return true
     }
 
-    static func cleanTitle(_ s: String) -> String {
-        String(s.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespacesAndNewlines).prefix(200))
+    /// Saves what was changed in the draft to its event as it is now, also if its length was changed elsewhere meanwhile.
+    /// False (and a notice) if nothing was saved.
+    func change(_ i: Item, by draft: EventDraft, calendar: Calendar) -> Bool {
+        edit(i) { e in
+            let to = CalendarEdits.span(start: e.startDate, end: e.endDate, allDay: e.isAllDay, opened: draft.openedOn, day: draft.day,
+                                        time: draft.start, minutes: draft.newLength, calendar: calendar)
+            try CalendarEdits.change(e, title: draft.newTitle, start: to.start, end: to.end, in: store)
+        }
+    }
+    /// Deletes this occurrence.
+    func delete(_ i: Item) -> Bool { edit(i) { try CalendarEdits.delete($0, in: store) } }
+
+    private func edit(_ i: Item, _ change: (EKEvent) throws -> Void) -> Bool {
+        defer { reload() }
+        guard authorized, let e = CalendarEdits.find(i.id, start: i.start, end: i.end, in: store) else { Self.cannotSave(); return false }
+        do { try change(e) } catch { Self.cannotSave(); return false }
+        return true
+    }
+
+    static func cleanTitle(_ s: String, limit: Int = 200) -> String {
+        String(s.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespacesAndNewlines).prefix(limit))
     }
 
     /// The next meeting worth showing in the collapsed island, if one starts within `leadSeconds` (or just started).
@@ -405,45 +427,74 @@ final class CalendarService: ObservableObject {
 }
 
 /// The new event being typed. It outlives the form (Esc, another app in front, another page), so opening the form
-/// again goes on where it stopped; only saving and 取消 end it. In memory only.
+/// again goes on where it stopped; only saving and 取消 end it. In memory only. Changing an event has a draft of its own.
 final class EventDraft: ObservableObject {
     static let shared = EventDraft()
+    static let edit = EventDraft()   // the changes being made to `target`
     @Published var title = ""
     @Published var start = Date()
     @Published var minutes = 30
+    /// The day it will be saved on: only the month beside its form changes it, not another display's or midnight.
+    @Published var day = Date()
 
     func open(suggesting start: Date) {
         if CalendarService.cleanTitle(title).isEmpty { title = ""; self.start = start; minutes = 30 }
     }
-    func clear() { title = "" }
+    func clear() { title = ""; target = nil }
+
+    private(set) var target: CalendarService.Item?
+    private(set) var openedOn = Date()   // the day it was picked from: choosing another `day` moves it
+    /// What was changed in `target`; nil: nothing.
+    var newTitle: String? { title == target?.title ? nil : CalendarService.cleanTitle(title, limit: target == nil ? 200 : .max) }
+    var newLength: Int? { target.map { CalendarEdits.length($0.start, $0.end) } == minutes ? nil : minutes }
+    /// An event needs a name, but one that has none may keep it that way.
+    var canSave: Bool { newTitle?.isEmpty != true }
+    func open(_ i: CalendarService.Item, on day: Date) {
+        openedOn = day; self.day = day
+        guard target != i else { return }
+        target = i; title = i.title; start = i.start; minutes = CalendarEdits.length(i.start, i.end)
+    }
 }
 
 /// The expanded "行事曆" page: the system's month calendar on the left, the selected day's events (and a form to add
 /// one) on the right.
 struct CalendarPageView: View {
     @ObservedObject private var cal = CalendarService.shared
-    @ObservedObject private var draft = EventDraft.shared
+    @ObservedObject private var newDraft = EventDraft.shared
+    @ObservedObject private var editDraft = EventDraft.edit
     @EnvironmentObject private var geom: NotchGeometry   // this display's island
-    @State private var adding = false
+    private enum Form: Equatable { case add, edit, delete(CalendarService.Item) }
+    @State private var form: Form?
+    @State private var failed = false
     @FocusState private var titleFocused: Bool
     private let calendar = Calendar.current
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            MiniMonth().frame(width: 200)
+            MiniMonth { day in
+                if form == .add { newDraft.day = day } else if form == .edit { editDraft.day = day } else { return }
+                failed = false   // it was about the other day
+            }
+            .frame(width: 200)
             Rectangle().fill(Color.white.opacity(0.08)).frame(width: 1).padding(.vertical, 4)
             Group {
                 if !cal.authorized { accessPrompt }
-                else if adding { addForm.transition(.move(edge: .trailing).combined(with: .opacity)) }
-                else { eventsSide.transition(.move(edge: .leading).combined(with: .opacity)) }
+                else {
+                    switch form {
+                    case .add: eventForm(newDraft).transition(Self.formIn)
+                    case .edit: eventForm(editDraft).transition(Self.formIn)
+                    case .delete(let i): deleteForm(i).transition(Self.formIn)
+                    case nil: eventsSide.transition(.move(edge: .leading).combined(with: .opacity))
+                    }
+                }
             }
-            .animation(Motion.standard, value: adding)
+            .animation(Motion.standard, value: form)
         }
         .padding(.horizontal, 22).padding(.top, 2).padding(.bottom, 6)
         .environment(\.colorScheme, .dark)
         .onAppear { cal.start(); if cal.authorized || cal.remindersAuthorized { cal.reload() } }
-        .onDisappear { if adding { setAdding(false) } }   // only its own: the next page's form may have the keyboard already
-        .onChange(of: geom.isExpanded) { setAdding(false) }   // reopened before it had faded out: this same view comes back
+        .onDisappear { if form != nil { show(nil) } }   // only its own: the next page's form may have the keyboard already
+        .onChange(of: geom.isExpanded) { show(nil) }   // reopened before it had faded out: this same view comes back
     }
 
     private var accessPrompt: some View {
@@ -472,7 +523,7 @@ struct CalendarPageView: View {
             HStack {
                 Text(dayTitle).font(.system(size: 12, weight: .bold)).foregroundColor(.white.opacity(0.9))
                 Spacer()
-                Button { setAdding(true) } label: {
+                Button { show(.add) } label: {
                     Label("新增", systemImage: "plus").font(.system(size: 11, weight: .semibold)).foregroundColor(.black)
                         .padding(.horizontal, 8).padding(.vertical, 3)
                         .background(Capsule().fill(Color.white.opacity(0.9))).contentShape(Capsule())
@@ -569,60 +620,202 @@ struct CalendarPageView: View {
         .padding(.horizontal, 8).padding(.vertical, 5)
         .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.06)))
         .opacity(past ? 0.45 : 1)
+        .modifier(EventActions(editable: i.editable, edit: { edit(i) }, delete: { show(.delete(i)) }))
     }
 
-    // MARK: Add an event
+    // MARK: Add, change or delete an event
 
-    private var addForm: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("新增到 \(dayTitle)").font(.system(size: 12, weight: .bold)).foregroundColor(.white.opacity(0.9))
-            TextField("行程名稱", text: $draft.title)
-                .textFieldStyle(.plain).font(.system(size: 13))
-                .padding(.horizontal, 9).padding(.vertical, 6)
-                .background(RoundedRectangle(cornerRadius: 7).fill(Color.white.opacity(0.1)))
-                .focused($titleFocused)
-                .onSubmit(save)
-            HStack(spacing: 8) {
-                DatePicker("", selection: $draft.start, displayedComponents: .hourAndMinute).labelsHidden().fixedSize()
-                Picker("", selection: $draft.minutes) {
-                    ForEach([15, 30, 45, 60, 90, 120], id: \.self) { Text($0 < 60 ? "\($0) 分鐘" : "\(Double($0) / 60, specifier: "%g") 小時").tag($0) }
+    private static let formIn = AnyTransition.move(edge: .trailing).combined(with: .opacity)
+
+    /// The same form for a new event and for changing one (`draft.target`).
+    private func eventForm(_ draft: EventDraft) -> some View {
+        @ObservedObject var draft = draft
+        let target = draft.target, allDay = target?.allDay == true
+        let day = draft.day.formatted(.dateTime.month().day().weekday())
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                heading(target == nil ? "新增到 \(day)" : "修改・\(day)", failure: "無法儲存到 \(day)")
+                Spacer(minLength: 4)
+                if let target {
+                    Button { show(.delete(target)) } label: {
+                        Image(systemName: "trash").font(.system(size: 11, weight: .semibold)).foregroundColor(.flatRose)
+                            .frame(width: 22, height: 18).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).named("刪除行程")
                 }
-                .labelsHidden().fixedSize()
-                Spacer()
-                Button("取消") { draft.clear(); setAdding(false) }.buttonStyle(.plain).font(.system(size: 11)).foregroundColor(.white.opacity(0.6))
-                Button(action: save) {
-                    Text("加入行程").font(.system(size: 11, weight: .bold)).foregroundColor(.black)
+            }
+            HStack(spacing: 6) {
+                TextField("行程名稱", text: $draft.title)
+                    .textFieldStyle(.plain).font(.system(size: 13))
+                    .padding(.horizontal, 9).padding(.vertical, 6)
+                    .background(RoundedRectangle(cornerRadius: 7).fill(Color.white.opacity(0.1)))
+                    .focused($titleFocused)
+                    .onSubmit { save(draft) }
+                if !allDay {
+                    TimerButton(icon: "minus", name: "早 15 分鐘", size: 25) { draft.start = CalendarEdits.quarter(draft.start, by: -1, calendar: calendar) }
+                        .buttonRepeatBehavior(.enabled)
+                    IslandTimeField(time: $draft.start).fixedSize()
+                    TimerButton(icon: "plus", name: "晚 15 分鐘", size: 25) { draft.start = CalendarEdits.quarter(draft.start, by: 1, calendar: calendar) }
+                        .buttonRepeatBehavior(.enabled)
+                }
+            }
+            if !allDay {
+                IslandSegmented(selection: $draft.minutes, options: CalendarEdits.lengths(with: target.map { CalendarEdits.length($0.start, $0.end) } ?? 30)
+                    .map { ($0, Self.lengthLabel($0)) }, compact: true)
+                    .accessibilityElement(children: .contain).accessibilityLabel(Text("行程長度"))
+            }
+            HStack(spacing: 10) {
+                if allDay { Text("整天").font(.system(size: 11)).foregroundColor(.white.opacity(0.55)) }
+                Spacer(minLength: 0)
+                cancelButton { draft.clear() }
+                Button { save(draft) } label: {
+                    Text(target == nil ? "加入行程" : "儲存").font(.system(size: 11, weight: .bold)).foregroundColor(.black)
                         .padding(.horizontal, 10).padding(.vertical, 4)
                         .background(Capsule().fill(Color.flatGreen)).contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
-                .disabled(CalendarService.cleanTitle(draft.title).isEmpty)
-                .opacity(CalendarService.cleanTitle(draft.title).isEmpty ? 0.4 : 1)
+                .disabled(!draft.canSave).opacity(draft.canSave ? 1 : 0.4)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    private func setAdding(_ on: Bool) {
-        if on { draft.open(suggesting: CalendarService.defaultStart(on: cal.selectedDay, now: Date(), calendar: calendar)) }
-        NotchPanel.acceptKeyboard(on, on: geom)
-        withAnimation(Motion.standard) { adding = on }
-        if on { DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { titleFocused = true } }
+    /// "45 分", "1.5 小時"; an event's own odd length as "1:40".
+    static func lengthLabel(_ m: Int) -> String {
+        m < 60 ? String(localized: "\(m) 分") : m % 30 == 0 ? String(localized: "\(Double(m) / 60, specifier: "%g") 小時") : String(format: "%d:%02d", m / 60, m % 60)
     }
 
-    private func save() {
-        // The day can change in the month picker while the form is open: take the day from it, the time from the form.
-        let hm = calendar.dateComponents([.hour, .minute], from: draft.start)
-        let start = calendar.date(bySettingHour: hm.hour ?? 9, minute: hm.minute ?? 0, second: 0, of: cal.selectedDay) ?? draft.start
-        guard cal.addEvent(title: draft.title, start: start, minutes: draft.minutes) else { return }
+    /// A form's first line: always with the day it is about, also after a failure (the island's notices only show while it is collapsed).
+    private func heading(_ title: LocalizedStringKey, failure: LocalizedStringKey) -> some View {
+        Text(failed ? failure : title).lineLimit(1).minimumScaleFactor(0.8)
+            .font(.system(size: 12, weight: .bold)).foregroundColor(failed ? .orange : .white.opacity(0.9))
+    }
+
+    private func cancelButton(_ first: @escaping () -> Void = {}) -> some View {
+        Button { first(); show(nil) } label: {
+            Text("取消").font(.system(size: 11)).foregroundColor(.white.opacity(0.6)).padding(.vertical, 4).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func deleteForm(_ i: CalendarService.Item) -> some View {
+        let day = i.start.formatted(.dateTime.month().day().weekday())
+        return VStack(alignment: .leading, spacing: 8) {
+            heading("要刪除 \(day) 的行程嗎？", failure: "無法刪除 \(day) 的行程")
+            row(i).allowsHitTesting(false)
+            HStack(spacing: 8) {
+                if i.repeats { Text("只刪除這一次").font(.system(size: 11)).foregroundColor(.white.opacity(0.55)).lineLimit(1) }
+                Spacer(minLength: 0)
+                cancelButton()
+                Button { delete(i) } label: {
+                    Text("刪除").font(.system(size: 11, weight: .bold)).foregroundColor(.white)
+                        .padding(.horizontal, 10).padding(.vertical, 4)
+                        .background(Capsule().fill(Color.flatRed)).contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private func show(_ f: Form?) {
+        let typing = f == .add || f == .edit
+        if f == .add { newDraft.day = cal.selectedDay; newDraft.open(suggesting: CalendarService.defaultStart(on: cal.selectedDay, now: Date(), calendar: calendar)) }
+        // The delete question too: with the keyboard the island stays open, wherever the pointer was on the menu.
+        NotchPanel.acceptKeyboard(f != nil, on: geom)
+        failed = false
+        withAnimation(Motion.standard) { form = f }
+        if typing { DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { titleFocused = true } }
+    }
+
+    private func edit(_ i: CalendarService.Item) {
+        editDraft.open(i, on: cal.selectedDay)
+        show(.edit)
+    }
+
+    private func save(_ draft: EventDraft) {
+        guard draft.canSave else { return }
+        // The day comes from the month beside the form, the time from the form.
+        if let i = draft.target {
+            guard cal.change(i, by: draft, calendar: calendar) else { failed = true; return }
+        } else {
+            let hm = calendar.dateComponents([.hour, .minute], from: draft.start)
+            let start = calendar.date(bySettingHour: hm.hour ?? 9, minute: hm.minute ?? 0, second: 0, of: draft.day) ?? draft.start
+            guard cal.addEvent(title: draft.title, start: start, minutes: draft.minutes) else { failed = true; return }
+        }
         draft.clear()
+        done()
+    }
+
+    private func delete(_ i: CalendarService.Item) {
+        guard cal.delete(i) else { failed = true; return }
+        if editDraft.target?.id == i.id { editDraft.clear() }
+        done()
+    }
+
+    private func done() {
         NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
-        setAdding(false)
+        show(nil)
+    }
+}
+
+/// The system's time field (typing, arrow keys, 12 or 24 hours as the user has it) without its frame, in the island's look.
+private struct IslandTimeField: View {
+    @Binding var time: Date
+    var body: some View {
+        Field(time: $time).fixedSize()
+            .padding(.horizontal, 7).frame(height: 25)
+            .background(Capsule().fill(Color.white.opacity(0.1)))
+    }
+
+    private struct Field: NSViewRepresentable {
+        @Binding var time: Date
+        func makeCoordinator() -> Coordinator { Coordinator() }
+        func makeNSView(context: Context) -> NSDatePicker {
+            let p = NSDatePicker()
+            p.datePickerStyle = .textField
+            p.datePickerElements = .hourMinute
+            p.isBezeled = false; p.isBordered = false; p.drawsBackground = false
+            p.font = .monospacedDigitSystemFont(ofSize: 12, weight: .semibold)
+            p.textColor = .white
+            p.focusRingType = .none
+            p.setAccessibilityLabel(String(localized: "開始時間"))
+            p.target = context.coordinator
+            p.action = #selector(Coordinator.changed(_:))
+            return p
+        }
+        func updateNSView(_ p: NSDatePicker, context: Context) {
+            context.coordinator.set = { time = $0 }
+            if p.dateValue != time { p.dateValue = time }
+        }
+        final class Coordinator: NSObject {
+            var set: (Date) -> Void = { _ in }
+            @objc func changed(_ p: NSDatePicker) { set(p.dateValue) }
+        }
+    }
+}
+
+/// A click changes the event, a right-click offers both. Nothing on events that cannot be changed here.
+private struct EventActions: ViewModifier {
+    let editable: Bool, edit: () -> Void, delete: () -> Void
+
+    func body(content: Content) -> some View {
+        if editable {
+            content
+                .contentShape(Rectangle())
+                .onTapGesture(perform: edit)
+                .help("點一下修改，按右鍵可以刪除")
+                .contextMenu { Button("修改行程", action: edit); Button("刪除行程", action: delete) }
+                .accessibilityAction(named: Text("修改行程"), edit)
+                .accessibilityAction(named: Text("刪除行程"), delete)
+        } else { content }
     }
 }
 
 /// A month in the style of the macOS Calendar widget: red month name, today in a red disc, dots under busy days.
 struct MiniMonth: View {
+    /// Called with a day that was clicked, for the form beside it.
+    let picked: (Date) -> Void
     @ObservedObject private var cal = CalendarService.shared
     private let calendar = Calendar.current
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 0), count: 7)
@@ -651,7 +844,7 @@ struct MiniMonth: View {
         let date = calendar.date(byAdding: .day, value: day - 1, to: cal.shownMonth) ?? cal.shownMonth
         let today = calendar.isDateInToday(date)
         let selected = calendar.isDate(date, inSameDayAs: cal.selectedDay)
-        return Button { cal.selectedDay = calendar.startOfDay(for: date) } label: {
+        return Button { cal.selectedDay = calendar.startOfDay(for: date); picked(cal.selectedDay) } label: {
             Text("\(day)").font(.system(size: 10.5, weight: today || selected ? .bold : .medium)).monospacedDigit()
                 .foregroundColor(today ? .white : selected ? .black : .white.opacity(0.9))
                 .frame(width: 18, height: 16)
