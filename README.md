@@ -1,10 +1,24 @@
-# GrindIsland
+<p align="center">
+  <img src="docs/images/icon.png" width="128" alt="GrindIsland 圖示">
+</p>
 
-把 MacBook 的瀏海變成動態島：播放音樂時顯示同步歌詞，調整音量、接上電源或連上耳機時在瀏海旁提示，展開後還有常用工具。沒有瀏海的螢幕也能用。
+<h1 align="center">GrindIsland</h1>
 
-*A dynamic island for the MacBook notch: synced lyrics, Mac notices and handy tools. [English](#english)*
+<p align="center">
+  把 MacBook 的瀏海變成動態島：播放音樂時顯示同步歌詞，<br>
+  調整音量、接上電源或連上耳機時在瀏海旁提示，展開後還有常用工具。
+</p>
 
-需求：macOS 14 以上、Apple 晶片。介面有繁體中文與英文。
+<p align="center">
+  <a href="https://github.com/liaw-boy/GrindIsland/releases/latest"><b>下載最新版</b></a> ·
+  <a href="#安裝">安裝</a> ·
+  <a href="#功能">功能</a> ·
+  <a href="#更新與回到舊版">更新與回到舊版</a> ·
+  <a href="#隱私">隱私</a> ·
+  <a href="README.en.md">English</a>
+</p>
+
+需求：macOS 14 以上、Apple 晶片（M 系列）。沒有瀏海的螢幕也能用。介面有繁體中文與英文。
 
 ## 安裝
 
@@ -13,7 +27,12 @@
    - **macOS 15 以上**：先按「完成」，再到「系統設定 › 隱私權與安全性」最下方按「仍要打開」。
    - **macOS 14**：在 App 上按右鍵 ›「打開」，再按一次「打開」。
 
-之後的新版本可以在 App 內更新：「設定 › 關於 › 檢查更新」。每個更新都會先驗證簽章才安裝。
+## 怎麼用
+
+- 把滑鼠停在瀏海上或點一下，島就會展開。停留展開可以在設定關閉。
+- 展開後有七個分頁：歌詞、計時、控制、額度、行事曆、暫存、系統。`⌥1` 到 `⌥7` 切換分頁，`Esc` 收起。
+- 把檔案拖到瀏海上，會直接打開暫存區。
+- 不需要的分頁與提示，到設定裡關閉。
 
 ## 功能
 
@@ -23,7 +42,7 @@
 |---|---|
 | **同步歌詞** | 支援 Apple Music 與 Spotify，可顯示翻譯，也能控制播放 |
 | **Mac 提示** | 音量、亮度、充電與低電量、耳機連線、網路斷線、麥克風與相機使用中 |
-| **計時** | 專注計時、倒數（可取名存成常用）與計時器（碼錶），在島上顯示時間 |
+| **計時** | 專注計時、倒數（最長 24 小時）與計時器（碼錶），可以同時進行，在島上顯示時間 |
 | **行事曆與提醒事項** | 查看當天行程，會議快開始時提示 |
 | **暫存區** | 把檔案拖到島上暫放，也能查看最近的截圖與剪貼簿 |
 | **截圖與錄影** | 截圖、擷取圖片中的文字、螢幕錄影 |
@@ -51,6 +70,20 @@
 
 「設定 › 隱私」會列出存在本機的資料，也能在那裡清除。
 
+## 更新與回到舊版
+
+- **更新**：App 每天檢查一次，也可以到「設定 › 關於 › 檢查更新」。每個更新都會先驗證簽章才安裝。
+- **改了什麼**：寫在 [Releases](https://github.com/liaw-boy/GrindIsland/releases) 每一版的說明。
+- **回到舊版**：結束 App，到 Releases 選舊版本，下載 `GrindIsland-<版本>.zip`，取代「應用程式」裡的 App。想留在舊版，到設定關閉自動檢查更新。
+
+## 已知限制
+
+- 音樂只支援 Apple Music 與 Spotify。
+- 歌詞來自網路上的歌詞庫，找不到的歌不會顯示；對不準時可以逐首調整時間差。
+- 錄影時錄麥克風需要 macOS 15 以上。
+- AI 額度需要 UsageView 提供資料，沒有安裝就沒有內容。
+- 錄影超過 5 分鐘時的音畫同步還沒有測試過。
+
 ## 開發
 
 ```sh
@@ -63,13 +96,3 @@ scripts/build-app.sh       # 產生 GrindIsland.app
 ## 授權
 
 [MIT](LICENSE)
-
----
-
-## English
-
-GrindIsland turns the MacBook notch into a dynamic island: synced lyrics for Apple Music and Spotify, Mac notices (volume, brightness, charging, headphones), and pages for a focus timer, calendar and reminders, a file shelf, screenshots, screen recording and system stats. Every feature can be turned off. Requires macOS 14 or later on Apple silicon; the interface is available in English.
-
-**Install:** download `GrindIsland-<version>.zip` from [Releases](https://github.com/liaw-boy/GrindIsland/releases/latest), unzip it and move the app to Applications. It is not notarized by Apple, so macOS blocks the first launch. On macOS 15 or later, open **System Settings › Privacy & Security** and click **Open Anyway**; on macOS 14, right-click the app and choose **Open**. Later updates are installed from inside the app after their signature is verified.
-
-**Privacy:** the app goes online only for lyric lookups (title and artist, to NetEase Cloud Music or LRCLIB), Spotify cover images, and a daily update check on GitHub that you can turn off.
