@@ -95,6 +95,7 @@ public final class NotchPanel: NSPanel {
         self.hasShadow = false
         self.isMovable = false
         self.hidesOnDeactivate = false
+        self.animationBehavior = .none   // `acceptsKeyboard` takes it off the screen for an instant: no system fade
 
         _ = CursorAccess.allowInBackground
         let host = NotchHostingView(rootView: NotchRootView().environmentObject(geom))
@@ -143,7 +144,10 @@ public final class NotchPanel: NSPanel {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] expanded in
                 self?.watchPointer(whileExpanded: expanded)
-                if !expanded { NoticeCenter.shared.islandClosed() }
+                if !expanded {
+                    if self?.acceptsKeyboard == true { self?.acceptsKeyboard = false }   // now, not when its form has faded out
+                    NoticeCenter.shared.islandClosed()
+                }
             }
     }
 
@@ -154,7 +158,7 @@ public final class NotchPanel: NSPanel {
     /// been on the island (it collapses as you leave), longer if it never was (opened from the menu, say).
     /// nil: no countdown, because the pointer is on the island, a menu is open or the add-event form is being filled in.
     /// Once another app has taken the keyboard from the form (⌘-Tab), it counts down even under the pointer: the open
-    /// island would keep Esc and ⌥1–7 from that app. The typed text is safe in `EventDraft`. A form that has not got
+    /// island would keep Esc and ⌥1–7 from that app. The typed text is safe in `EventDraft` / `SavedCountdowns.draft`. A form that has not got
     /// the keyboard yet has lost nothing.
     static func collapseDelay(menuOpen: Bool, formOpen: Bool, hasKeyboard: Bool, hadKeyboard: Bool,
                               pointerInside: Bool, pointerEntered: Bool) -> TimeInterval? {
@@ -285,12 +289,22 @@ public final class NotchPanel: NSPanel {
     public var acceptsKeyboard = false {
         didSet {
             hadKeyboard = false
-            if acceptsKeyboard { makeKeyAndOrderFront(nil) } else if isKeyWindow { resignKey() }
+            // Leaving the screen is what hands the keyboard back; after a bare `resignKey()` the next click took it again.
+            if acceptsKeyboard { makeKeyAndOrderFront(nil) } else if isKeyWindow { geom.reshownAt = Date(); orderOut(nil); orderFrontRegardless() }
         }
     }
     public override var canBecomeKey: Bool { acceptsKeyboard }
 
-    /// The add-event form needs typing: the island it is on (no other display's) takes the keyboard while it shows.
+    private var swipeScrolls = false   // this gesture began on a row that scrolls sideways: it does not turn the page
+    /// Whether a row under this window point has more than fits, to the left or right.
+    static func scrollsSideways(_ view: NSView, at point: NSPoint) -> Bool {
+        guard !view.isHidden else { return false }
+        if let s = view as? NSScrollView, s.bounds.contains(s.convert(point, from: nil)),
+           let doc = s.documentView, doc.frame.width > s.contentView.bounds.width + 1 { return true }
+        return view.subviews.contains { scrollsSideways($0, at: point) }
+    }
+
+    /// A form (new event, a countdown's name) needs typing: the island it is on (no other display's) takes the keyboard while it shows.
     static func acceptKeyboard(_ on: Bool, on geom: NotchGeometry) {
         for p in all where p.geom === geom && p.acceptsKeyboard != on { p.acceptsKeyboard = on }
     }
@@ -419,7 +433,10 @@ public final class NotchPanel: NSPanel {
         // tracks; on the open island it is posted as `.islandSwipe` for paged views (the usage charts).
         scrollMonitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel]) { [weak self] event in
             guard let self = self else { return event }
-            if event.phase == .began { self.swipe.begin() }   // reset even if this gesture is ignored, so no stale travel carries over
+            if event.phase == .began {
+                self.swipe.begin()   // reset even if this gesture is ignored, so no stale travel carries over
+                self.swipeScrolls = self.contentView.map { Self.scrollsSideways($0, at: event.locationInWindow) } ?? false
+            }
             let expanded = self.geom.isExpanded
             guard event.window === self, event.hasPreciseScrollingDeltas,
                   expanded || MusicTracker.shared.isPlaying else { return event }
@@ -429,7 +446,7 @@ public final class NotchPanel: NSPanel {
             case .changed: self.swipe.add(fingerDX: sign * event.scrollingDeltaX, fingerDY: sign * event.scrollingDeltaY)
             case .ended:
                 if expanded {
-                    if let a = self.swipe.end() {
+                    if let a = self.swipe.end(), !self.swipeScrolls {
                         NotificationCenter.default.post(name: .islandSwipe, object: self.geom, userInfo: ["next": a == .next])
                     }
                     self.swipe.begin()

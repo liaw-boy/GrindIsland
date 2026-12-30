@@ -165,6 +165,13 @@
 "結束倒數" = "End Countdown";
 "開始計時" = "Start Stopwatch";
 "歸零" = "Reset";
+"儲存成常用倒數" = "Save this countdown";
+"把 %@ 儲存成常用倒數" = "Save %@ as a countdown";
+"點一下開始，按右鍵可以移除" = "Click to start, right-click to remove";
+"名稱，例如：泡茶" = "Name, e.g. Tea";
+"儲存" = "Save";
+"常用倒數" = "Saved countdowns";
+"你取名儲存的倒數" = "The countdowns you named and saved";
 "準備開始下一輪專注" = "Ready for the next round";
 "⌃⌥P 暫停／繼續錄影" = "⌃⌥P Pause / resume recording";
 "⌃⌥R 開始／停止錄影" = "⌃⌥R Start / stop recording";
@@ -307,7 +314,7 @@
 "截圖暫存區、行事曆與提醒事項、系統資訊、Claude 額度（UsageView 寫在 ~/.claude 的額度檔）：都是需要時才讀，不複製也不另外保存（截圖的「自動清除」打開時，舊截圖會移到垃圾桶）。會連網的只有三處：歌詞查詢把歌名與歌手送到網易雲音樂或 LRCLIB、播放 Spotify 時從 Spotify 的圖片伺服器下載封面，以及每天到 GitHub 檢查新版本；其餘資料都不會離開這台 Mac。" = "Screenshot shelf, calendar and reminders, system stats and Claude limits (the file UsageView writes in ~/.claude) are read only when needed, never copied or stored (with “Auto-clear” on, old screenshots move to the Trash). Only three things use the network: lyric search sends the song title and artist to NetEase Cloud Music or LRCLIB, Spotify covers are downloaded from Spotify's image server, and GitHub is checked daily for a new version. Nothing else leaves this Mac.";
 "所有螢幕" = "All displays";
 "所有設定還原為預設值" = "Reset all settings to defaults";
-"所有選項會回到預設值，GrindIsland 會重新啟動。歌詞快取與暫存不受影響。" = "Every option goes back to its default and GrindIsland restarts. The lyric cache and shelf are kept.";
+"所有選項會回到預設值，GrindIsland 會重新啟動。歌詞快取、暫存與常用倒數不受影響。" = "Every option goes back to its default and GrindIsland restarts. The lyric cache, shelf and saved countdowns are kept.";
 "打開設定" = "Open Settings";
 "按鍵" = "Keys";
 "按音量、螢幕亮度、鍵盤背光鍵時只顯示島上的提示，不出現系統原本的提示。需要在「系統設定 › 隱私權與安全性 › 輔助使用」允許 GrindIsland。按 ⌥⇧ 可以細調。" = "Volume, display brightness and keyboard backlight keys show only the island's notice, not the system's. Needs GrindIsland allowed in System Settings › Privacy & Security › Accessibility. Hold ⌥⇧ for fine steps.";

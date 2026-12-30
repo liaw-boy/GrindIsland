@@ -115,6 +115,8 @@ public final class NotchGeometry: ObservableObject {
     var maxExpandedHeight: CGFloat { baseExpandedHeight }
     /// True while the pointer is on or just around the collapsed island (drives the "protrude" effect).
     @Published public var pointerNear: Bool = false
+    /// When the window was last taken off the screen and put back: under a resting pointer that looks like it just came in.
+    var reshownAt = Date.distantPast
     @Published public var isExpanded: Bool = LaunchArgs.all.contains("--expanded")
 
     private var settingsObserver: AnyCancellable?

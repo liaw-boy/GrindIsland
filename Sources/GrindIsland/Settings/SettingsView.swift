@@ -34,6 +34,7 @@ struct SettingsView: View {
 
     @ObservedObject private var s = AppSettings.shared
     @ObservedObject private var shelf = ShelfStore.shared
+    @ObservedObject private var countdowns = SavedCountdowns.shared
     // `--settings-page=功能` opens on that page (screenshots).
     @State private var page: Page = LaunchArgs.all.first { $0.hasPrefix("--settings-page=") }
         .flatMap { Page(rawValue: String($0.dropFirst("--settings-page=".count))) } ?? .general
@@ -413,6 +414,9 @@ struct SettingsView: View {
                 dataRow("暫存的檔案", "只記檔案位置，清除不會刪除原檔", "\(shelf.items.count) 個", empty: shelf.items.isEmpty) {
                     shelf.clear()
                 }
+                dataRow("常用倒數", "你取名儲存的倒數", "\(countdowns.items.count) 個", empty: countdowns.items.isEmpty) {
+                    countdowns.clear()
+                }
                 dataRow("耳機型號記錄", "讓耳機重新連線時立刻顯示正確型號", "\(modelsKnown) 副", empty: modelsKnown == 0) {
                     VolumeMonitor.forgetModels(); modelsKnown = 0
                 }
@@ -445,7 +449,7 @@ struct SettingsView: View {
             Button("取消", role: .cancel) {}
             Button("重設並重新啟動", role: .destructive) { Self.resetAllSettings() }
         } message: {
-            Text("所有選項會回到預設值，GrindIsland 會重新啟動。歌詞快取與暫存不受影響。")
+            Text("所有選項會回到預設值，GrindIsland 會重新啟動。歌詞快取、暫存與常用倒數不受影響。")
         }
     }
 
@@ -464,10 +468,10 @@ struct SettingsView: View {
     /// Fixed links only (never built from input).
     static func openLink(_ s: String) { if let u = URL(string: s) { NSWorkspace.shared.open(u) } }
 
-    /// Clears this app's preferences (except the shelf list and earbud models, cleared above if wanted) and relaunches.
+    /// Clears this app's preferences (except the shelf list, saved countdowns and earbud models, cleared above if wanted) and relaunches.
     static func resetAllSettings() {
         let domain = AppLanguage.appDomain
-        let keep: Set<String> = ["shelfItems", "earbudModels"]
+        let keep: Set<String> = ["shelfItems", "earbudModels", SavedCountdowns.storeKey]
         let old = UserDefaults.standard.persistentDomain(forName: domain) ?? [:]
         UserDefaults.standard.setPersistentDomain(old.filter { keep.contains($0.key) }, forName: domain)
         relaunch()

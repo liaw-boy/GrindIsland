@@ -105,7 +105,7 @@ public struct NotchRootView: View {
             .onHover { isHovered in
             if isHovered {
                 // Not while recording: the pause / stop buttons on the wings must be reachable without the island opening.
-                if !geom.isExpanded && settings.hoverToOpen && !recorder.recording {
+                if !geom.isExpanded && settings.hoverToOpen && !recorder.recording && Date().timeIntervalSince(geom.reshownAt) > 0.5 {
                     hoverOpenTimer?.invalidate()
                     hoverOpenTimer = Timer.commonModeTimer(interval: 0.3, repeats: false) { _ in
                         DispatchQueue.main.async {
@@ -639,8 +639,9 @@ public struct NotchRootView: View {
             } else if timerBar, focus.shown != .focus {
                 HStack(spacing: 0) {
                     Text(timerFace.status)
-                    if focus.shown == .countdown { Text(verbatim: ": ") + Text(verbatim: ScreenRecorder.elapsed(focus.countdown.length)).foregroundColor(.white) }
+                    if focus.shown == .countdown { Text(verbatim: ": ") + Text(verbatim: focus.countdown.name.isEmpty ? ScreenRecorder.elapsed(focus.countdown.length) : focus.countdown.name).foregroundColor(.white) }
                 }
+                .lineLimit(1)
                 .font(.system(size: 11.5, weight: .bold)).foregroundColor(timerFace.tint)
             } else if timerBar {
                 let c = focus.clock

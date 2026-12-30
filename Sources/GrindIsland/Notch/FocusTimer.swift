@@ -90,7 +90,8 @@ final class FocusTimer: ObservableObject {
     /// Ends the current phase now (focus → break, break → done).
     func skip() { if clock.endsAt != nil { clock.endsAt = Date() } else if clock.pausedLeft != nil { clock.resume(at: Date()); clock.endsAt = Date() }; fire(); if clock.isRunning { run() } }
 
-    func startCountdown(_ seconds: TimeInterval) { countdown.start(seconds, at: Date()); run() }
+    func renameCountdown(_ name: String) { countdown.rename(name) }
+    func startCountdown(_ seconds: TimeInterval, name: String = "") { countdown.start(seconds, name: name, at: Date()); run() }
     func pauseCountdown() { countdown.pause(at: Date()); update() }
     func resumeCountdown() { countdown.resume(at: Date()); run() }
     func stopCountdown() { countdown.stop(); update() }
@@ -171,7 +172,8 @@ final class FocusTimer: ObservableObject {
         if countdown.tick(at: Date()) {
             NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
             NoticeCenter.shared.post(IslandNotice(icon: "hourglass", tint: .flatAmber, title: String(localized: "時間到"),
-                                                  detail: String(localized: "\(ScreenRecorder.elapsed(countdown.length)) 倒數結束"), trailing: "✓"), seconds: 10)
+                                                  detail: countdown.name.isEmpty ? String(localized: "\(ScreenRecorder.elapsed(countdown.length)) 倒數結束")
+                                                      : "\(countdown.name) · \(ScreenRecorder.elapsed(countdown.length))", trailing: "✓"), seconds: 10)
         }
         update()
     }
@@ -207,7 +209,7 @@ struct TimerPage: View {
         HStack(spacing: 28) {
             TimerDial(face: timer.face(timer.side), countsDown: timer.side != .stopwatch)
                 .id(timer.side)   // another clock's time does not roll in from this one's
-            VStack(alignment: .leading, spacing: 9) {
+            VStack(alignment: .leading, spacing: timer.side == .countdown ? 6 : 9) {   // the countdown has a row more
                 IslandSegmented(selection: $timer.side,
                                 options: [(.focus, String(localized: "專注")), (.countdown, String(localized: "倒數")), (.stopwatch, String(localized: "計時器"))],
                                 compact: true)
@@ -277,14 +279,18 @@ private struct FocusControls: View {
 
 private struct CountdownControls: View {
     @ObservedObject var timer: FocusTimer
+    @ObservedObject private var saved = SavedCountdowns.shared
+    @EnvironmentObject private var geom: NotchGeometry   // this display's island
+    @State private var naming = false
+    @FocusState private var nameFocused: Bool
 
     var body: some View {
-        let c = timer.countdown
+        let c = timer.countdown, isSaved = saved.contains(c)   // its name may have been removed since
         HStack(spacing: 6) {
             TimerButton(icon: "minus", name: "少 1 分鐘", size: 25, enabled: c.canAdjust(minutes: -1)) { timer.adjustCountdown(minutes: -1) }
                 .buttonRepeatBehavior(.enabled)
             ForEach(Countdown.presets, id: \.self) { m in
-                TimerPill(label: "\(m)", on: c.length == TimeInterval(m * 60), tint: .flatAmber) { timer.startCountdown(TimeInterval(m * 60)) }
+                TimerPill(label: "\(m)", on: !isSaved && c.length == TimeInterval(m * 60), tint: .flatAmber) { timer.startCountdown(TimeInterval(m * 60)) }
                     .help("倒數 \(m) 分鐘").accessibilityLabel(Text("倒數 \(m) 分鐘"))
             }
             TimerButton(icon: "plus", name: "多 1 分鐘", size: 25, enabled: c.canAdjust(minutes: 1)) { timer.adjustCountdown(minutes: 1) }
@@ -292,7 +298,7 @@ private struct CountdownControls: View {
         }
         HStack(spacing: 10) {
             TimerButton(icon: c.isRunning ? "pause.fill" : "play.fill", name: c.isRunning ? "暫停" : c.pausedLeft != nil ? "繼續" : "開始倒數", big: true) {
-                if c.isRunning { timer.pauseCountdown() } else if c.pausedLeft != nil { timer.resumeCountdown() } else { timer.startCountdown(c.length) }
+                if c.isRunning { timer.pauseCountdown() } else if c.pausedLeft != nil { timer.resumeCountdown() } else { timer.startCountdown(c.length, name: isSaved ? c.name : "") }
             }
             TimerButton(icon: "stop.fill", name: "結束倒數", enabled: c.isActive || c.isDone) { timer.stopCountdown() }
             Spacer(minLength: 0)
@@ -304,6 +310,80 @@ private struct CountdownControls: View {
                     .buttonRepeatBehavior(.enabled)
             }
         }
+        Group { if naming { nameForm } else { savedRow } }
+            .frame(height: 22)
+            .onDisappear { if naming { setNaming(false) } }   // the draft stays; not another form's keyboard
+            .onChange(of: geom.isExpanded) { setNaming(false) }   // reopened before it had faded out: this same view comes back
+    }
+
+    /// The user's own countdowns: a click starts one.
+    private var savedRow: some View {
+        HStack(spacing: 6) {
+            Button { setNaming(true) } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "plus").font(.system(size: 10, weight: .bold))
+                    if saved.items.isEmpty { Text("儲存成常用倒數").font(.system(size: 11, weight: .medium)).fixedSize() }
+                }
+                .foregroundColor(.white.opacity(0.7))
+                .padding(.horizontal, 7).frame(height: 22)
+                .background(Capsule().fill(Color.white.opacity(0.1))).contentShape(Capsule())
+            }
+            .buttonStyle(.plain).named("把 \(ScreenRecorder.elapsed(timer.countdown.length)) 儲存成常用倒數")
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) { ForEach(saved.items) { chip($0) } }
+            }
+        }
+    }
+
+    private func chip(_ item: SavedCountdowns.Item) -> some View {
+        let on = timer.countdown.name == item.name && timer.countdown.length == item.length
+        return Button { timer.startCountdown(item.length, name: item.name) } label: {
+            HStack(spacing: 4) {
+                Text(verbatim: item.name).fontWeight(.semibold)
+                Text("\(item.minutes) 分").monospacedDigit().opacity(0.7)
+            }
+            .font(.system(size: 11)).lineLimit(1).fixedSize()
+            .foregroundColor(on ? .black : .white.opacity(0.85))
+            .padding(.horizontal, 9).frame(height: 22)
+            .background(Capsule().fill(on ? Color.flatAmber : Color.white.opacity(0.1))).contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .help("點一下開始，按右鍵可以移除")
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityAction(named: Text("移除")) { saved.remove(item) }
+        .contextMenu { Button("移除") { withAnimation(Motion.standard) { saved.remove(item) } } }
+    }
+
+    /// Names the length on the dial, which can still be changed meanwhile.
+    private var nameForm: some View {
+        let ready = saved.canSave(name: saved.draft, length: timer.countdown.length)
+        return HStack(spacing: 8) {
+            TextField("名稱，例如：泡茶", text: $saved.draft)
+                .textFieldStyle(.plain).font(.system(size: 11.5))
+                .padding(.horizontal, 9).frame(height: 22)
+                .background(Capsule().fill(Color.white.opacity(0.1)))
+                .focused($nameFocused)
+                .onSubmit(save)
+            Button("取消") { saved.draft = ""; setNaming(false) }.buttonStyle(.plain).font(.system(size: 11)).foregroundColor(.white.opacity(0.6))
+            Button(action: save) {
+                Text("儲存").font(.system(size: 11, weight: .bold)).foregroundColor(.black)
+                    .padding(.horizontal, 9).frame(height: 22)
+                    .background(Capsule().fill(Color.flatAmber)).contentShape(Capsule())
+            }
+            .buttonStyle(.plain).disabled(!ready).opacity(ready ? 1 : 0.4)
+        }
+    }
+
+    private func setNaming(_ on: Bool) {
+        NotchPanel.acceptKeyboard(on, on: geom)
+        naming = on
+        if on { DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { nameFocused = true } }
+    }
+    private func save() {
+        guard saved.save(name: saved.draft, length: timer.countdown.length) else { return }
+        timer.renameCountdown(SavedCountdowns.cleanName(saved.draft))   // the play button now starts this one
+        saved.draft = ""
+        setNaming(false)
     }
 }
 

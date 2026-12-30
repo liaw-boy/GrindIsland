@@ -442,7 +442,8 @@ struct CalendarPageView: View {
         .padding(.horizontal, 22).padding(.top, 2).padding(.bottom, 6)
         .environment(\.colorScheme, .dark)
         .onAppear { cal.start(); if cal.authorized || cal.remindersAuthorized { cal.reload() } }
-        .onDisappear { setAdding(false) }
+        .onDisappear { if adding { setAdding(false) } }   // only its own: the next page's form may have the keyboard already
+        .onChange(of: geom.isExpanded) { setAdding(false) }   // reopened before it had faded out: this same view comes back
     }
 
     private var accessPrompt: some View {
