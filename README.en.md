@@ -60,11 +60,12 @@ macOS asks for a permission when you first use the feature that needs it. If you
 
 ## Privacy
 
-The app goes online for three things. Everything else stays on your Mac.
+The app itself goes online for the first three things below. The fourth happens only when you ask for it. Everything else stays on your Mac.
 
 - **Lyrics**: sends the title and artist to NetEase Cloud Music or LRCLIB.
 - **Spotify covers**: downloaded from Spotify's image server while Spotify plays.
 - **Update check**: asks GitHub once a day. You can turn it off.
+- **Taildrop**: if the Tailscale command line tool is installed, the shelf can send files to a device you pick. They travel through Tailscale.
 
 The Privacy page in Settings lists what is stored on your Mac and lets you clear it.
 
