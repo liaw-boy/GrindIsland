@@ -18,6 +18,11 @@
   <a href="README.md">繁體中文</a>
 </p>
 
+<p align="center">
+  <img src="docs/images/lyrics.png" width="640" alt="The open lyrics page: cover and playback controls on the left, synced lyrics with a translation on the right"><br>
+  <sub>The open lyrics page. The song, cover and lyrics are made up.</sub>
+</p>
+
 Requires macOS 14 or later on Apple silicon. It also works on screens without a notch. The interface is in English and Traditional Chinese.
 
 ## Install

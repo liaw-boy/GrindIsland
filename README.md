@@ -18,6 +18,11 @@
   <a href="README.en.md">English</a>
 </p>
 
+<p align="center">
+  <img src="docs/images/lyrics.png" width="640" alt="展開後的歌詞頁：左邊是封面與播放控制，右邊是同步歌詞與翻譯"><br>
+  <sub>展開後的歌詞頁。圖中的歌曲、封面與歌詞都是虛構的範例。</sub>
+</p>
+
 需求：macOS 14 以上、Apple 晶片（M 系列）。沒有瀏海的螢幕也能用。介面有繁體中文與英文。
 
 ## 安裝
