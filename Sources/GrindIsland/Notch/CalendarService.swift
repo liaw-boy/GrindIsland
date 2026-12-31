@@ -502,11 +502,11 @@ struct CalendarPageView: View {
             Image(systemName: "calendar.badge.clock").font(.system(size: 22)).foregroundColor(.white.opacity(0.6))
             Text(cal.status == .denied || cal.status == .restricted
                  ? "沒有行事曆權限，可到「系統設定 › 隱私權與安全性 › 行事曆」開啟"
-                 : "允許後可在這裡看到每天的行程、新增行程，並在會議前提醒")
+                 : "允許後可在這裡看到每天的行程，新增、修改與刪除行程，並在會議前提醒")
                 .font(.system(size: 11)).foregroundColor(.white.opacity(0.6)).multilineTextAlignment(.center)
             if cal.status == .notDetermined {
                 Button { cal.requestAccess() } label: {
-                    Text("允許讀取行事曆").font(.system(size: 12, weight: .bold)).foregroundColor(.black)
+                    Text("允許使用行事曆").font(.system(size: 12, weight: .bold)).foregroundColor(.black)
                         .padding(.horizontal, 12).padding(.vertical, 5)
                         .background(Capsule().fill(Color.flatGreen)).contentShape(Capsule())
                 }

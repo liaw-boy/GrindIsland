@@ -26,8 +26,8 @@
 "%lld 分鐘後" = "in %lld min";
 "一併顯示提醒事項" = "Show reminders too";
 "今天・" = "Today · ";
-"允許後可在這裡看到每天的行程、新增行程，並在會議前提醒" = "Allow access to see each day's events here, add new ones and get a heads-up before meetings";
-"允許讀取行事曆" = "Allow Calendar Access";
+"允許後可在這裡看到每天的行程，新增、修改與刪除行程，並在會議前提醒" = "Allow access to see each day's events here, add, change and delete them, and get a heads-up before meetings";
+"允許使用行事曆" = "Allow Calendar Access";
 "加入" = "Join";
 "加入行程" = "Add Event";
 "取消" = "Cancel";
@@ -252,7 +252,7 @@
 "自動化（Spotify）" = "Automation (Spotify)";
 "自動化（音樂）" = "Automation (Music)";
 "螢幕錄製" = "Screen Recording";
-"行事曆分頁、會議提醒、新增行程" = "Calendar tab, meeting alerts, adding events";
+"行事曆分頁、會議提醒，新增、修改與刪除行程" = "Calendar tab, meeting alerts; adding, changing and deleting events";
 "行事曆分頁的提醒事項" = "Reminders on the Calendar tab";
 "輔助使用" = "Accessibility";
 "到「系統設定 › 隱私權與安全性 › 螢幕與系統錄音」允許 GrindIsland" = "Allow it in Privacy & Security › Screen & System Audio Recording";
@@ -305,7 +305,7 @@
 "取得 UsageView" = "Get UsageView";
 "只在記憶體，超過保留時間自動清掉" = "In memory only, cleared after the time you chose";
 "只記檔案位置，清除不會刪除原檔" = "Only file locations; clearing never deletes the files";
-"只讀取、不另外儲存" = "Read only, never stored";
+"不另外儲存" = "Never stored";
 "同步" = "Sync";
 "回報問題" = "Report a Problem";
 "外觀" = "Appearance";
@@ -324,7 +324,7 @@
 "快取" = "Cache";
 "快捷鍵" = "Shortcuts";
 "截圖暫存區" = "Screenshot shelf";
-"截圖暫存區、行事曆與提醒事項、系統資訊、Claude 額度（UsageView 寫在 ~/.claude 的額度檔）：都是需要時才讀，不複製也不另外保存（截圖的「自動清除」打開時，舊截圖會移到垃圾桶）。會連網的只有三處：歌詞查詢把歌名與歌手送到網易雲音樂或 LRCLIB、播放 Spotify 時從 Spotify 的圖片伺服器下載封面，以及每天到 GitHub 檢查新版本；其餘資料都不會離開這台 Mac。" = "Screenshot shelf, calendar and reminders, system stats and Claude limits (the file UsageView writes in ~/.claude) are read only when needed, never copied or stored (with “Auto-clear” on, old screenshots move to the Trash). Only three things use the network: lyric search sends the song title and artist to NetEase Cloud Music or LRCLIB, Spotify covers are downloaded from Spotify's image server, and GitHub is checked daily for a new version. Nothing else leaves this Mac.";
+"截圖暫存區、行事曆與提醒事項、系統資訊、Claude 額度（UsageView 寫在 ~/.claude 的額度檔）：都是需要時才讀，不複製也不另外保存（截圖的「自動清除」打開時，舊截圖會移到垃圾桶）。行程與提醒事項只在你新增、修改、刪除或勾選完成時才會變更，並由 macOS 同步到你的帳號。會連網的只有三處：歌詞查詢把歌名與歌手送到網易雲音樂或 LRCLIB、播放 Spotify 時從 Spotify 的圖片伺服器下載封面，以及每天到 GitHub 檢查新版本；其餘資料都不會離開這台 Mac。" = "Screenshot shelf, calendar and reminders, system stats and Claude limits (the file UsageView writes in ~/.claude) are read only when needed, never copied or stored (with “Auto-clear” on, old screenshots move to the Trash). Events and reminders change only when you add, change, delete or check them off, and macOS syncs that to your account. Only three things use the network: lyric search sends the song title and artist to NetEase Cloud Music or LRCLIB, Spotify covers are downloaded from Spotify's image server, and GitHub is checked daily for a new version. Nothing else leaves this Mac.";
 "所有螢幕" = "All displays";
 "所有設定還原為預設值" = "Reset all settings to defaults";
 "所有選項會回到預設值，GrindIsland 會重新啟動。歌詞快取、暫存與常用倒數不受影響。" = "Every option goes back to its default and GrindIsland restarts. The lyric cache, shelf and saved countdowns are kept.";

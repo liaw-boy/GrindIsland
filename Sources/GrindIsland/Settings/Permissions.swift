@@ -44,7 +44,7 @@ enum Permissions {
              pane: "Privacy_Accessibility", state: { AXIsProcessTrusted() ? .allowed : .notYetAllowed }),
         Item(id: "screen", title: String(localized: "螢幕錄製"), icon: "rectangle.dashed.badge.record", uses: String(localized: "螢幕錄影"),
              pane: "Privacy_ScreenCapture", state: { CGPreflightScreenCaptureAccess() ? .allowed : .notYetAllowed }),
-        Item(id: "cal", title: String(localized: "行事曆"), icon: "calendar", uses: String(localized: "行事曆分頁、會議提醒、新增行程"),
+        Item(id: "cal", title: String(localized: "行事曆"), icon: "calendar", uses: String(localized: "行事曆分頁、會議提醒，新增、修改與刪除行程"),
              pane: "Privacy_Calendars", state: { ek(.event) }),
         Item(id: "rem", title: String(localized: "提醒事項"), icon: "checklist", uses: String(localized: "行事曆分頁的提醒事項"),
              pane: "Privacy_Reminders", state: { ek(.reminder) }),

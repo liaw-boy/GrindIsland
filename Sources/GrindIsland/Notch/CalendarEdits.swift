@@ -21,10 +21,13 @@ enum CalendarEdits {
     static func change(_ e: EKEvent, title: String?, start: Date, end: Date, in store: EKEventStore) throws {
         if let title { e.title = title }
         if start != e.startDate || end != e.endDate { e.startDate = start; e.endDate = end }
+        guard e.hasChanges else { return }   // saving without a change can count as a failure
         do { try store.save(e, span: .thisEvent) } catch { e.reset(); throw error }   // reset: unchanged in our copy too
     }
 
-    static func delete(_ e: EKEvent, in store: EKEventStore) throws { try store.remove(e, span: .thisEvent) }
+    static func delete(_ e: EKEvent, in store: EKEventStore) throws {
+        do { try store.remove(e, span: .thisEvent) } catch { e.reset(); throw error }
+    }
 
     /// Where an event goes that was opened on the day `opened` and is saved with `day` selected. Only what was changed
     /// moves: an untouched time or length (`minutes` nil) stays exact, and an all-day event only changes its day.

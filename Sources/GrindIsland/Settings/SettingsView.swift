@@ -425,8 +425,8 @@ struct SettingsView: View {
                     clip.clear()
                 }
             }
-            card("只讀取、不另外儲存") {
-                Text("截圖暫存區、行事曆與提醒事項、系統資訊、Claude 額度（UsageView 寫在 ~/.claude 的額度檔）：都是需要時才讀，不複製也不另外保存（截圖的「自動清除」打開時，舊截圖會移到垃圾桶）。會連網的只有三處：歌詞查詢把歌名與歌手送到網易雲音樂或 LRCLIB、播放 Spotify 時從 Spotify 的圖片伺服器下載封面，以及每天到 GitHub 檢查新版本；其餘資料都不會離開這台 Mac。")
+            card("不另外儲存") {
+                Text("截圖暫存區、行事曆與提醒事項、系統資訊、Claude 額度（UsageView 寫在 ~/.claude 的額度檔）：都是需要時才讀，不複製也不另外保存（截圖的「自動清除」打開時，舊截圖會移到垃圾桶）。行程與提醒事項只在你新增、修改、刪除或勾選完成時才會變更，並由 macOS 同步到你的帳號。會連網的只有三處：歌詞查詢把歌名與歌手送到網易雲音樂或 LRCLIB、播放 Spotify 時從 Spotify 的圖片伺服器下載封面，以及每天到 GitHub 檢查新版本；其餘資料都不會離開這台 Mac。")
                     .font(.system(size: 12)).foregroundColor(.primary.opacity(0.8)).fixedSize(horizontal: false, vertical: true)
             }
             card("權限與設定") {
